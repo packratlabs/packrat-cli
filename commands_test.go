@@ -182,7 +182,7 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "a pull request as JSON keeps whether it is settled", args: []string{"pr", "show", "482", "--json"}, login: true, code: 0, stdout: `"settled": true`},
 		{name: "a pull request as JSON keeps each check's runs", args: []string{"pr", "show", "482", "--json"}, login: true, code: 0, stdout: `"evidence": "3 carts off by the card"`},
 		{name: "a pull request a loop ended says how", args: []string{"pr", "show", "9"}, login: true, code: 0,
-			stdout: "=== Loop\nA loop ended it 2026-10-16 09:04 UTC: fix #490. The job ran a query for each table."},
+			stdout: "=== Queue\nAn agent ended it 2026-10-16 09:04 UTC: fix #490. The job ran a query for each table."},
 		{name: "a pull request as JSON keeps what a loop did", args: []string{"pr", "show", "9", "--json"}, login: true, code: 0, stdout: `"ending": "fix"`},
 		{name: "a pull request that declared no checks says why", args: []string{"pr", "show", "8"}, login: true, code: 0, stdout: "=== Checks\nNo checks: Renames a heading.\n"},
 		{name: "a pull request as JSON keeps why it declared no checks", args: []string{"pr", "show", "8", "--json"}, login: true, code: 0, stdout: `"none": "Renames a heading."`},

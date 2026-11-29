@@ -107,11 +107,11 @@ type Pull struct {
 	Issues  []IssueLink `json:"issues"`
 	// Unread is whether it changed since the person whose key asks last opened it; absent for an org's key.
 	Unread *bool `json:"unread,omitempty"`
-	// Queue is what a loop did with it once it failed; absent until one takes it.
+	// Queue is what an agent did with it once it failed; absent until one claims it.
 	Queue *Taken `json:"queue,omitempty"`
 }
 
-// Taken is a failed pull request a loop took from the queue, and how the loop ended it.
+// Taken is a failed pull request an agent claimed from the queue, and how the agent ended it.
 type Taken struct {
 	TakenAt time.Time  `json:"taken_at"`
 	EndedAt *time.Time `json:"ended_at"`

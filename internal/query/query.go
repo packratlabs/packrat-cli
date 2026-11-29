@@ -95,6 +95,12 @@ func (e *MissingError) Error() string {
 	return fmt.Sprintf("%s has no %s (404). The API is older than this command", e.Where, e.Path)
 }
 
+// ConflictError is a request the API refused because of the state it is in, such as a pull request another agent
+// has claimed (409). Message is the API's sentence.
+type ConflictError struct{ Message string }
+
+func (e *ConflictError) Error() string { return e.Message }
+
 // NotWatchedError is a repository or app Packrat's analyst does not look at, so nothing would run a check
 // declared for it. Message is the API's sentence.
 type NotWatchedError struct{ Message string }
@@ -242,6 +248,8 @@ func (c Client) do(request *http.Request, contentType, accept, path string) (bod
 		return body, "", ErrRefused
 	case response.StatusCode == http.StatusUpgradeRequired:
 		return body, "", &TooOldError{Message: message(body, "This packrat is too old for "+where+". Run packrat update.")}
+	case response.StatusCode == http.StatusConflict:
+		return body, "", &ConflictError{Message: message(body, "Packrat refused it in the state it is in")}
 	case response.StatusCode == http.StatusNotFound:
 		// The API says in words which apps there are. A 404 with no sentence is an address it does not have.
 		if said := message(body, ""); said != "" {

@@ -251,35 +251,44 @@ func commands() map[string]command {
 			examples: []string{"packrat issues reopen SHOP-41"},
 		},
 		"queue list": {
-			summary: "list the failed pull requests that wait for a loop",
+			summary: "list the failed pull requests that wait for an agent",
 			usage:   "packrat queue list [--app SERVICE] [--json]",
 			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "A loop is a Claude Code session that takes one failed pull request at a time, finds out why its\n" +
-				"check failed in production, and ends it. The Packrat plugin runs one with /packrat:loop.\n\n" +
-				"A pull request waits in the queue while it did not work or worked in part, it went live in the\n" +
-				"last 30 days, an issue it opened is still unresolved (or it has none), and no loop has ended it.\n" +
-				"The list is in the order packrat queue next hands them out: the oldest verdict first.",
+			description: "A pull request waits in the queue while it did not work or worked in part, it went live in the\n" +
+				"last 30 days, an issue it opened is still unresolved (or it has none), and no agent has ended it.\n" +
+				"A coding agent claims one at a time, finds out why its check failed in production, and ends it.\n" +
+				"The Packrat plugin for Claude Code does this with /packrat:loop, and the queue webhook starts one\n" +
+				"for you (packrat queue webhook).\n\n" +
+				"STATE is queued (nothing has touched it), sent (Packrat sent the webhook, and no agent has claimed\n" +
+				"it yet) or claimed (an agent has it, with the agent or where it runs). A queued pull request whose\n" +
+				"webhook failed says so, with the receiver's status code. The list is in the order packrat queue\n" +
+				"claim hands them out: the oldest verdict first.",
 			examples: []string{"packrat queue list"},
 		},
-		"queue next": {
-			summary: "take the next failed pull request",
-			usage:   "packrat queue next [--wait] [--app SERVICE] [--json]",
-			flags: [][2]string{{"--wait", "when nothing waits, ask again each minute until something does"},
+		"queue claim": {
+			summary: "claim a failed pull request to work on",
+			usage:   "packrat queue claim [NUMBER|URL] [--wait] [--app SERVICE] [--json]",
+			args:    [][2]string{{"NUMBER|URL", "the pull request to claim (default: the oldest that waits)"}},
+			flags: [][2]string{{"--wait", "with no pull request named, when nothing waits, ask again each minute until something does"},
 				{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "Takes the first waiting pull request and prints it: the deploy, each failed check with what was\n" +
-				"expected and what happened instead, and the issues it left open. Packrat hands a pull request to\n" +
-				"one loop, so report how it ends with packrat queue done. One taken with no ending goes back to\n" +
-				"the queue after two hours.\n\n" +
+			description: "Claims a pull request and prints it: the deploy, each failed check with what was expected and what\n" +
+				"happened instead, and the issues it left open. Packrat hands a pull request to one agent, so report\n" +
+				"how it ends with packrat queue done. One claimed with no ending goes back to the queue after two\n" +
+				"hours.\n\n" +
+				"Name a pull request when you were started for it, such as by the queue webhook. If another agent\n" +
+				"has claimed it, the command says so and fails: stop, there is nothing to do. In a Claude Code\n" +
+				"cloud session (CLAUDE_CODE_REMOTE=true), the claim says so, and the pull request's page links\n" +
+				"the session the webhook started.\n\n" +
 				"With --json, the answer is {\"app\", \"item\", \"waiting\"}, and item is null when nothing waits.\n" +
-				"Each pull request taken is a line in the loop's log (packrat queue log).",
-			examples: []string{"packrat queue next", "packrat queue next --wait --json"},
+				"Each pull request claimed is a line in the log (packrat queue log).",
+			examples: []string{"packrat queue claim", "packrat queue claim 482", "packrat queue claim --wait --json"},
 		},
 		"queue done": {
 			summary: "report how a failed pull request ended",
 			usage:   "packrat queue done NUMBER|URL --ending ENDING --note TEXT [--fix PR|COMMIT] [--check ID] [--file FILE] [--app SERVICE] [--json]",
 			args:    [][2]string{{"NUMBER|URL", "pull request number or GitHub URL"}},
 			flags: [][2]string{
-				{"--ending=<value>", "fix, fixed-already, excuse, replace or needs-person"},
+				{"--ending=<value>", "fix, fixed-already, excuse, replace or needs-human"},
 				{"--note=<value>", "the cause and what you did, in two plain sentences"},
 				{"--fix=<value>", "with fix, the pull request you opened; with fixed-already, the commit or pull request that fixed it"},
 				{"--check=<value>", "with excuse or replace, the failed check (chk_…); not needed when only one failed"},
@@ -288,27 +297,92 @@ func commands() map[string]command {
 				{"--json", "output the API response as JSON"},
 			},
 			description: "Reporting the ending makes the change it names, and takes the pull request out of the queue:\n\n" +
-				"  fix            keeps the pull request that fixes it\n" +
+				"  fix            keeps the pull request that fixes it, and comments on the pull request\n" +
 				"  fixed-already  keeps the commit or pull request that fixed it\n" +
 				"  excuse         excuses the failed check, with the note as its reason, and works the verdict out again\n" +
 				"  replace        excuses the failed check and asks for the check in --file in its place\n" +
-				"  needs-person   changes nothing\n\n" +
+				"  needs-human    changes nothing, and comments on the pull request with the note\n\n" +
 				"The check in --file has the shape packrat check add takes. Packrat runs its SQL once, and refuses\n" +
-				"the ending when it fails. Each ending is an entry in the loop's log (packrat queue log), with\n" +
-				"what it changed and the note.",
+				"the ending when it fails. Each ending is an entry in the log (packrat queue log), with what it\n" +
+				"changed and the note.",
 			examples: []string{`packrat queue done 482 --ending fix --fix "#490" --note "The job ran a query for each table. It now reads the rows once."`,
 				`packrat queue done 482 --ending excuse --check chk_7ha5k2m9x0qv --note "The 300 ms target was measured with a warm cache. Production serves the first request cold."`,
 				`packrat queue done 482 --ending replace --file check.json --note "A timing limit did not test the failure. The new check counts failed syncs."`},
 		},
 		"queue log": {
-			summary: "print what the loop took and how each ended",
+			summary: "print what agents claimed here and how each ended",
 			usage:   "packrat queue log [-n LINES]",
 			flags:   [][2]string{{"-n=<value>", "how many lines to print, from the end (default: 40)"}},
 			description: "The log is a text file on this computer, in this repository's .git directory\n" +
 				"(.git/packrat/loop.log), so it is never committed and every worktree of the repository shares it.\n" +
-				"packrat queue next adds a line for each pull request it hands out, and packrat queue done adds\n" +
-				"one for each ending, with what Packrat changed and the note.",
+				"packrat queue claim adds a line for each pull request it hands out, and packrat queue done adds\n" +
+				"one for each ending, with what Packrat changed and the note. A cloud session's log goes with the\n" +
+				"session, so for those, the pull request's page is the record.",
 			examples: []string{"packrat queue log", "packrat queue log -n 100"},
+		},
+		"queue webhook": {
+			summary: "see the app's queue webhook and its recent deliveries",
+			usage:   "packrat queue webhook [--app SERVICE] [--json]",
+			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
+			description: "The queue webhook is the request Packrat sends when a pull request enters the app's queue, so a\n" +
+				"coding agent starts on it without you. Point it at a Claude Code cloud task's API trigger, or at\n" +
+				"anything that takes JSON. It belongs to the production app, which is the one with a queue.\n\n" +
+				"This prints its format, URL and the end of its secret, then the deliveries of the last 30 days.\n" +
+				"The commands: set, test, deliveries, resend and remove.",
+			examples: []string{"packrat queue webhook", "packrat queue webhook --json"},
+		},
+		"queue webhook set": {
+			summary: "set the app's queue webhook, and send it a test",
+			usage:   "packrat queue webhook set --format claude-code|json --url URL [--secret-stdin] [--app SERVICE] [--json]",
+			flags: [][2]string{{"--format=<value>", "claude-code, for a Claude Code task's API trigger, or json"},
+				{"--url=<value>", "the https:// address Packrat sends to: for a Claude Code task, its fire URL"},
+				{"--secret-stdin", "read the secret from stdin rather than a prompt"},
+				{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
+			description: "The secret is read from stdin, never from a flag, so it stays out of your shell's history. At a\n" +
+				"terminal you're asked for it, and what you type isn't shown. For claude-code it is the task's\n" +
+				"token (sk-ant-oat01-…), sent as a bearer token. For json it is what Packrat signs each body with\n" +
+				"(Packrat-Signature: sha256=…); give none and Packrat makes one, which it shows this once.\n\n" +
+				"Saving sends a test. If the test fails, the webhook is still saved, and the command fails so you\n" +
+				"see it. For a Claude Code task, the test starts a short session.",
+			examples: []string{"packrat queue webhook set --format claude-code --url https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire",
+				"pbpaste | packrat queue webhook set --format claude-code --url https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire --secret-stdin",
+				"packrat queue webhook set --format json --url https://ci.example.com/hooks/packrat"},
+		},
+		"queue webhook test": {
+			summary: "send the queue webhook a test",
+			usage:   "packrat queue webhook test [--app SERVICE] [--json]",
+			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
+			description: "Sends \"test\" in place of a pull request, and says how the receiver answered. For a Claude Code\n" +
+				"task, that starts a short session. The command fails when the delivery does.",
+			examples: []string{"packrat queue webhook test"},
+		},
+		"queue webhook deliveries": {
+			summary: "list the queue webhook's deliveries, or show one",
+			usage:   "packrat queue webhook deliveries [ID] [--app SERVICE] [--json]",
+			args:    [][2]string{{"ID", "a delivery (dlv_…) to show with its request, response and each try"}},
+			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
+			description: "Lists what the webhook sent in the last 30 days, newest first: the pull request or test, how the\n" +
+				"receiver answered, and how many tries it took. Packrat tries a network failure, a 429 or a 5xx up to\n" +
+				"three more times. Name a delivery to see the request Packrat sent, with the secret cut to its last\n" +
+				"four characters, the response it got, and each try.",
+			examples: []string{"packrat queue webhook deliveries", "packrat queue webhook deliveries dlv_8k2m4x9qa1"},
+		},
+		"queue webhook resend": {
+			summary: "send a delivery's request again",
+			usage:   "packrat queue webhook resend ID [--app SERVICE] [--json]",
+			args:    [][2]string{{"ID", "the delivery (dlv_…) to send again"}},
+			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
+			description: "Sends the same request again, as a new delivery that points back at the first. For a Claude Code\n" +
+				"task, that starts another session. The command fails when the new delivery does.",
+			examples: []string{"packrat queue webhook resend dlv_8k2m4x9qa1"},
+		},
+		"queue webhook remove": {
+			summary: "stop the app's queue webhook",
+			usage:   "packrat queue webhook remove [--app SERVICE] [--json]",
+			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
+			description: "Packrat stops sending a request when a pull request enters the queue. Work already started carries\n" +
+				"on. For a Claude Code task, delete its token on claude.ai too, so nothing else can start the task.",
+			examples: []string{"packrat queue webhook remove"},
 		},
 		"pr show": {
 			summary: "show how a pull request performed in production",

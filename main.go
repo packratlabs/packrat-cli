@@ -74,6 +74,8 @@ type world struct {
 	colour bool
 	// yes is setup's --yes: every question is answered yes without being asked.
 	yes bool
+	// hide stops the terminal echoing what is typed, for a secret, and gives back what turns it on again.
+	hide func() func()
 }
 
 // orgName is the variable that names the org when there is no --org.
@@ -88,7 +90,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		hostname: os.Hostname, origin: gitOrigin, browse: browse, now: time.Now, heard: &query.Heard{},
 		releases:   query.Releases{API: query.ReleasesAPI, Download: query.ReleasesDownload, HTTP: &http.Client{Timeout: updateLimit}},
 		executable: os.Executable, program: runProgram, replace: becomeProgram, readFile: os.ReadFile,
-		terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout), width: terminalWidth, colour: isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == ""}
+		terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout), width: terminalWidth, hide: hideTyping, colour: isTerminal(os.Stdout) && os.Getenv("NO_COLOR") == ""}
 	dir, err := auth.Dir(os.Getenv)
 	if err != nil {
 		return say(stderr, fmt.Sprintf("packrat: %v\n", err), exitFailed)
