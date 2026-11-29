@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	queueUsage     = "packrat queue: specify a command: list, next, done or log. Run packrat help queue for details.\n"
+	queueUsage     = "packrat queue: specify a command: list, claim, done, log or webhook. Run packrat help queue for details.\n"
 	queuePollEvery = time.Minute
 	queueLogLines  = 40
 )
@@ -35,6 +35,9 @@ func runQueue(w world, args []string, stdout, stderr io.Writer) int {
 	check := fs.String("check", "", "")
 	file := fs.String("file", "", "")
 	lines := fs.Int("n", queueLogLines, "")
+	format := fs.String("format", "", "")
+	address := fs.String("url", "", "")
+	secretStdin := fs.Bool("secret-stdin", false, "")
 	words, err := parseInterleaved(fs, args)
 	if err != nil || len(words) == 0 {
 		return say(stderr, queueUsage, exitUsage)
@@ -43,8 +46,14 @@ func runQueue(w world, args []string, stdout, stderr io.Writer) int {
 	switch {
 	case words[0] == "list" && len(words) == 1:
 		return queueList(w, where, *asJSON, stdout, stderr)
-	case words[0] == "next" && len(words) == 1:
-		return queueNext(w, where, *wait, *asJSON, stdout, stderr)
+	case words[0] == "claim" && len(words) <= 2:
+		ref := ""
+		if len(words) == 2 {
+			ref = words[1]
+		}
+		return queueClaim(w, where, ref, *app, *wait, *asJSON, stdout, stderr)
+	case words[0] == "webhook":
+		return queueWebhook(w, where, words[1:], webhookFlags{format: *format, url: *address, secretStdin: *secretStdin, asJSON: *asJSON}, stdout, stderr)
 	case words[0] == "done" && len(words) == 2:
 		return queueDone(w, words[1], *app, query.Ending{Ending: *ending, Note: *note, Fix: *fix, Check: *check}, *file, *asJSON, stdout, stderr)
 	case words[0] == "log" && len(words) == 1:
@@ -75,47 +84,57 @@ func queueList(w world, where query.Where, asJSON bool, stdout, stderr io.Writer
 	return exitOK
 }
 
-// queueNext takes the next failed pull request. With wait it asks again each minute until there is one: the first
-// answer must be good, so a wrong app or key is said at once, and a later failure is asked again.
-func queueNext(w world, where query.Where, wait, asJSON bool, stdout, stderr io.Writer) int {
-	const name = "queue next"
+// queueClaim claims a failed pull request: the one ref names, or the oldest. With wait and no ref it asks again each
+// minute until there is one: the first answer must be good, so a wrong app or key is said at once, and a later failure
+// is asked again. In a Claude Code cloud session it says so, and Packrat links the session its webhook started.
+func queueClaim(w world, where query.Where, ref, app string, wait, asJSON bool, stdout, stderr io.Writer) int {
+	const name = "queue claim"
+	number := 0
+	if ref != "" {
+		var ok bool
+		if number, where, ok = pullRef(w, ref, app); !ok {
+			return say(stderr, fmt.Sprintf("packrat %s: %q is not a pull request number or URL\n", name, ref), exitUsage)
+		}
+		wait = false
+	}
 	client, err := newClient(w)
 	if err != nil {
 		return say(stderr, fmt.Sprintf("packrat %s: %v\n", name, err), exitUsage)
 	}
+	remote := w.getenv("CLAUDE_CODE_REMOTE") == "true"
 	for first := true; ; first = false {
-		next, err := client.Next(context.Background(), where)
+		claimed, err := client.Claim(context.Background(), where, number, remote)
 		switch {
 		case err != nil && (first || !wait):
 			return fail(stderr, name, name+" --app %s", err)
 		case err != nil:
 			fmt.Fprintf(stderr, "packrat %s: %v. Asking again in a minute.\n", name, err) //nolint:errcheck // a note on the way
-		case next.Item != nil:
-			logLoop(w, stderr, fmt.Sprintf("took   #%d  %s", next.Item.Number, next.Item.Title))
+		case claimed.Item != nil:
+			logLoop(w, stderr, fmt.Sprintf("claimed #%d  %s", claimed.Item.Number, claimed.Item.Title))
 			if asJSON {
-				err = report.NextJSON(stdout, next)
+				err = report.ClaimedJSON(stdout, claimed)
 			} else {
-				err = report.Item(stdout, *next.Item, width(w))
+				err = report.Claimed(stdout, *claimed.Item, width(w))
 			}
 			if err != nil {
 				return say(stderr, fmt.Sprintf("packrat %s: %v\n", name, err), exitFailed)
 			}
 			return exitOK
 		case !wait && asJSON:
-			if err := report.NextJSON(stdout, next); err != nil {
+			if err := report.ClaimedJSON(stdout, claimed); err != nil {
 				return say(stderr, fmt.Sprintf("packrat %s: %v\n", name, err), exitFailed)
 			}
 			return exitOK
 		case !wait:
-			return say(stdout, "No failed pull request waits in "+next.App+".\n", exitOK)
+			return say(stdout, "No failed pull request waits in "+claimed.App+".\n", exitOK)
 		case first:
-			fmt.Fprintf(stderr, "No failed pull request waits in %s. Asking again each minute until one does.\n", next.App) //nolint:errcheck // a note on the way
+			fmt.Fprintf(stderr, "No failed pull request waits in %s. Asking again each minute until one does.\n", claimed.App) //nolint:errcheck // a note on the way
 		}
 		w.sleep(queuePollEvery)
 	}
 }
 
-// queueDone reports how a loop ended a pull request, which is what excuses a check or adds one, and logs it.
+// queueDone reports how an agent ended a pull request, which is what excuses a check or adds one, and logs it.
 func queueDone(w world, ref, app string, ending query.Ending, file string, asJSON bool, stdout, stderr io.Writer) int {
 	const name = "queue done"
 	number, where, ok := pullRef(w, ref, app)
@@ -124,7 +143,7 @@ func queueDone(w world, ref, app string, ending query.Ending, file string, asJSO
 	}
 	ending.Ending = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(ending.Ending)), "-", "_")
 	if _, known := report.Endings[ending.Ending]; !known {
-		return say(stderr, "packrat "+name+": --ending is one of fix, fixed-already, excuse, replace, needs-person\n", exitUsage)
+		return say(stderr, "packrat "+name+": --ending is one of fix, fixed-already, excuse, replace, needs-human\n", exitUsage)
 	}
 	if strings.TrimSpace(ending.Note) == "" {
 		return say(stderr, "packrat "+name+": --note says the cause and what you did, in two plain sentences\n", exitUsage)
@@ -153,7 +172,7 @@ func queueDone(w world, ref, app string, ending query.Ending, file string, asJSO
 	if err != nil {
 		return fail(stderr, name, name+" "+ref+" --app %s", err)
 	}
-	line := fmt.Sprintf("ended  #%d  %s", ended.Pull, report.Endings[ended.Ending])
+	line := fmt.Sprintf("ended   #%d  %s", ended.Pull, report.Endings[ended.Ending])
 	if changed := report.Changed(ended); changed != "" {
 		line += " · " + changed
 	}
@@ -180,7 +199,7 @@ func queueLog(w world, lines int, stdout, stderr io.Writer) int {
 	}
 	text, err := os.ReadFile(path) // #nosec G304 -- the log this command writes
 	if errors.Is(err, os.ErrNotExist) {
-		return say(stdout, "A loop has logged nothing in this repository. The log is "+path+"\n", exitOK)
+		return say(stdout, "Nothing is logged in this repository yet. The log is "+path+"\n", exitOK)
 	}
 	if err != nil {
 		return say(stderr, fmt.Sprintf("packrat %s: %v\n", name, err), exitFailed)
@@ -192,7 +211,7 @@ func queueLog(w world, lines int, stdout, stderr io.Writer) int {
 	return say(stdout, strings.Join(kept, "\n")+"\n", exitOK)
 }
 
-// loopLogPath is the log of what a loop took and how each ended: a file inside .git, beside the checks drafts, so
+// loopLogPath is the log of what agents claimed and how each ended: a file inside .git, beside the checks drafts, so
 // it is never committed and the main checkout and the loop's worktree share it.
 func loopLogPath(w world) (string, error) {
 	if w.program == nil {
@@ -216,7 +235,7 @@ func logLoop(w world, stderr io.Writer, what string, more ...string) {
 	entry := at.Format("2006-01-02 15:04") + "  " + what + "\n"
 	for _, line := range more {
 		if line = strings.Join(strings.Fields(line), " "); line != "" {
-			entry += strings.Repeat(" ", 25) + line + "\n"
+			entry += strings.Repeat(" ", 26) + line + "\n"
 		}
 	}
 	path, err := loopLogPath(w)
