@@ -240,25 +240,52 @@ To manage checks:
 
 ### queue
 
-A pull request that failed in production waits in a queue for a loop: a Claude Code session that
-takes one at a time, finds out why its check failed, and ends it. The Packrat plugin for Claude
-Code runs one with `/packrat:loop`. These are the commands it uses:
+A pull request that failed in production waits in a queue for a coding agent, which claims one at a
+time, finds out why its check failed, and ends it. The Packrat plugin for Claude Code works the queue
+with `/packrat:loop`, and the queue webhook starts an agent for you. These are the commands an agent
+uses:
 
 ```
 packrat queue list
-packrat queue next --wait --json
+packrat queue claim --wait --json
+packrat queue claim 482
 packrat queue done 482 --ending fix --fix "#490" --note "The job ran a query for each table. It now reads the rows once."
 packrat queue log
 ```
 
-- `packrat queue list` lists the pull requests that wait, and the ones a loop has taken.
-- `packrat queue next` takes the next one, so no other loop is handed it. With `--wait`, it asks
-  again each minute until one waits.
+- `packrat queue list` lists the pull requests in the queue, each `queued`, `sent` (Packrat sent the
+  webhook, and no agent has claimed it yet) or `claimed`, with the agent that claimed it.
+- `packrat queue claim` claims the oldest, so no other agent is handed it. Name a pull request to
+  claim that one: if another agent already has it, the command says so and fails. With `--wait`, it
+  asks again each minute until one waits.
 - `packrat queue done` reports how it ended: `fix`, `fixed-already`, `excuse`, `replace` or
-  `needs-person`, with a note. Reporting makes the change: `excuse` excuses the failed check with the
-  note as its reason, and `replace` also asks for the check in `--file`.
-- `packrat queue log` prints what the loop took and how each ended. The log is a text file in the
-  repository's `.git` directory (`.git/packrat/loop.log`), so it is never committed.
+  `needs-human`, with a note. Reporting makes the change: `excuse` excuses the failed check with the
+  note as its reason, and `replace` also asks for the check in `--file`. `fix` and `needs-human`
+  comment on the pull request.
+- `packrat queue log` prints what agents on this computer claimed and how each ended. The log is a
+  text file in the repository's `.git` directory (`.git/packrat/loop.log`), so it is never committed.
+
+#### The queue webhook
+
+Packrat can send a request when a pull request enters the queue, so an agent starts on it without
+you. Point it at a Claude Code cloud task's API trigger:
+
+```sh
+pbpaste | packrat queue webhook set --format claude-code \
+  --url https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire --secret-stdin
+```
+
+The secret is the task's token, read from stdin so it stays out of your shell's history; at a terminal,
+leave out `--secret-stdin` and you're asked for it. `--format json` sends a signed JSON body to any
+other receiver instead. Saving sends a test.
+
+```
+packrat queue webhook                      # its format, URL and recent deliveries
+packrat queue webhook test
+packrat queue webhook deliveries dlv_8k2m  # one delivery's request, response and tries
+packrat queue webhook resend dlv_8k2m
+packrat queue webhook remove
+```
 
 ### open
 
