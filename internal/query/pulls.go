@@ -72,6 +72,8 @@ type Check struct {
 	WindowEndsAt *time.Time `json:"window_ends_at,omitempty"`
 	Seen         *int64     `json:"seen,omitempty"`
 	Review       string     `json:"review,omitempty"`
+	// State is where the issue a check belongs to stands by it: Failing, Passing or No data.
+	State string `json:"state,omitempty"`
 	// Warning is set by check add when the check already passes before now, so passing would prove nothing.
 	Warning string `json:"warning,omitempty"`
 	// New is whether its result arrived since the person whose key asks last opened its pull request.

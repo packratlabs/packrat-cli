@@ -154,7 +154,8 @@ func commands() map[string]command {
 			usage:   "packrat open URL",
 			args:    [][2]string{{"URL", "a Packrat URL, or a pasted line that contains one"}},
 			description: "Prints the page as markdown when it has a markdown version, and as HTML otherwise. Your key is\n" +
-				"only sent to packrat.sh and its subdomains. A GitHub pull request URL runs packrat pr show.",
+				"only sent to packrat.sh and its subdomains. A GitHub pull request URL runs packrat pr show, and an\n" +
+				"issue's page runs packrat issues show.",
 			examples: []string{
 				"packrat open https://query.packrat.sh/reports/rep_5k2m9x0qv7ha",
 				"packrat open 'curl -sS https://query.packrat.sh/reports/rep_5k2m9x0qv7ha -H …'",
@@ -201,7 +202,8 @@ func commands() map[string]command {
 			},
 			description: "Shows the issue's status, severity, counts and summary. For an error, it also shows the latest\n" +
 				"event's exception and in-app frames, and the commonest value of each tag. For an AI-detected\n" +
-				"issue, it lists the errors under it.",
+				"issue, it lists the errors under it, its check, and its timeline newest first, with the three\n" +
+				"newest updates in full. --json has every update in full.",
 			examples: []string{"packrat issues show SHOP-41", "packrat issues show SHOP-41 --json"},
 		},
 		"issues resolve": {

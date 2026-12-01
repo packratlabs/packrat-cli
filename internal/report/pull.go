@@ -197,7 +197,8 @@ func checkTable(checks []query.Check, withPull bool, none string, width int) str
 	return b.String()
 }
 
-// Check writes one check in full: what was asked and, once it closed, what the data showed.
+// Check writes one check in full: what was asked, the rule and the SQL that answer it, what the data showed once it
+// closed, and its runs with what each saw.
 func Check(w io.Writer, check query.Check, width int) error {
 	var b strings.Builder
 	head := []string{check.ID}
@@ -212,12 +213,48 @@ func Check(w io.Writer, check query.Check, width int) error {
 	default:
 		head = append(head, "due "+stamp(check.DueAt))
 	}
+	if check.Title != "" {
+		b.WriteString(cut("=== "+oneLine(check.Title), max(width, 20)) + "\n")
+	}
 	b.WriteString(strings.Join(head, " · ") + "\n\nAsked\n" + fold(check.What, width-2, "  "))
+	rules := [][2]string{{"Fails when", check.FailWhen}, {"Passes when", check.PassWhen}}
+	if check.MinSeen > 0 {
+		rules = append(rules, [2]string{"Min seen", strconv.FormatInt(check.MinSeen, 10)})
+	}
+	ruled := false
+	for _, rule := range rules {
+		if rule[1] != "" {
+			if !ruled {
+				b.WriteString("\n")
+				ruled = true
+			}
+			fmt.Fprintf(&b, "%-12s%s\n", rule[0], oneLine(rule[1]))
+		}
+	}
+	if check.SQL != "" {
+		// Not folded: a fold can split a string literal, and the SQL is there to be copied.
+		b.WriteString("\nSQL\n  " + strings.ReplaceAll(strings.TrimSpace(check.SQL), "\n", "\n  ") + "\n")
+	}
 	if check.Outcome != "" {
 		b.WriteString("\nResult\n" + fold(check.Outcome, width-2, "  "))
 	}
+	if len(check.Runs) > 0 {
+		b.WriteString("\n=== Runs, newest first\n")
+		shown := 0
+		for i := len(check.Runs) - 1; i >= 0 && shown < runsShown; i-- {
+			run := check.Runs[i]
+			b.WriteString(cut(fmt.Sprintf("%-14s%-14s%s", day(run.At), run.Result, oneLine(run.Evidence)), max(width, 20)) + "\n")
+			shown++
+		}
+		if older := len(check.Runs) - shown; older > 0 {
+			fmt.Fprintf(&b, "\n%d older %s. packrat check show %s --json has them all.\n", older, plural(older, "run"), check.ID)
+		}
+	}
 	return put(w, b.String())
 }
+
+// runsShown is how many of a check's newest runs check show lists.
+const runsShown = 20
 
 // closedAs names how a closed check ended: its result, or "closed" for one closed before it ran.
 func closedAs(check query.Check) string {

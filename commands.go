@@ -29,6 +29,7 @@ const slowDown = 5 * time.Second
 var (
 	pullURL  = regexp.MustCompile(`github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)`)
 	pullNum  = regexp.MustCompile(`^#?(\d+)$`)
+	issueURL = regexp.MustCompile(`^https://(?:[^/\s]+\.)?packrat\.sh/orgs/[^/\s]+/apps/([^/\s]+)/([^/\s?#]+)/issues/([A-Za-z0-9_]+-\d+)(?:[?#]|$)`)
 	anyURL   = regexp.MustCompile(`https?://[^\s"'<>]+`)
 	originRe = regexp.MustCompile(`github\.com[:/]([^/\s]+/[^/\s]+?)(\.git)?$`)
 )
@@ -681,6 +682,9 @@ func runOpen(w world, args []string, stdout, stderr io.Writer) int {
 	}
 	if pullURL.MatchString(address) {
 		return runPR(w, []string{"show", address}, stdout, stderr)
+	}
+	if found := issueURL.FindStringSubmatch(address); found != nil {
+		return showIssue(w, found[3], found[1]+"/"+found[2], false, stdout, stderr)
 	}
 	client, err := newClient(w)
 	if err != nil {

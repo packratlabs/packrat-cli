@@ -97,6 +97,12 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 			b.WriteString("\n" + part[0] + "\n" + fold(part[1], width-2, "  "))
 		}
 	}
+	if issue.Check != nil {
+		b.WriteString("\n" + issueCheck(*issue.Check, issue.Status, width))
+	}
+	if len(issue.Timeline) > 0 {
+		b.WriteString("\n" + timeline(issue.ID, issue.Timeline, width))
+	}
 	if issue.Event != nil {
 		b.WriteString("\n" + eventText(*issue.Event, width))
 	}
@@ -112,6 +118,89 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 		}
 	}
 	return put(w, b.String())
+}
+
+// updatesInFull is how many of the newest updates the timeline prints in full; older ones are their titles.
+const updatesInFull = 3
+
+var quietResults = map[string]string{"failed": "failed", "passed": "passed", "inconclusive": "no data"}
+
+// issueCheck writes the check that moves an AI-detected issue: where the issue stands by it, and when it runs next.
+func issueCheck(check query.Check, status string, width int) string {
+	var b strings.Builder
+	b.WriteString(cut("=== Check: "+oneLine(check.Title), max(width, 20)) + "\n")
+	rows := [][2]string{{"State", check.State}}
+	if status != "resolved" && !check.DueAt.IsZero() {
+		rows = append(rows, [2]string{"Next run", stamp(check.DueAt)})
+	}
+	rows = append(rows, [2]string{"Details", "packrat check show " + check.ID})
+	for _, row := range rows {
+		if row[1] != "" {
+			fmt.Fprintf(&b, "%-11s %s\n", row[0], row[1])
+		}
+	}
+	if check.What != "" {
+		b.WriteString("\n" + fold(check.What, width-2, "  "))
+	}
+	return b.String()
+}
+
+// timeline writes an AI-detected issue's history newest first: the updates Packrat wrote about it, the check runs
+// that changed something, its moves and the pull requests that name it.
+func timeline(id string, entries []query.TimelineEntry, width int) string {
+	var b strings.Builder
+	b.WriteString("=== Timeline, newest first\n")
+	full, older := 0, 0
+	for i := len(entries) - 1; i >= 0; i-- {
+		entry := entries[i]
+		at := fmt.Sprintf("%-14s", day(entry.At))
+		line := ""
+		switch entry.Kind {
+		case "update":
+			line = strings.ToUpper(entry.Tag) + "  " + oneLine(entry.Title)
+			if full < updatesInFull {
+				full++
+				b.WriteString(cut(at+line, max(width, 20)) + "\n")
+				for _, part := range [][2]string{{"What changed", entry.WhatChanged}, {"Why it matters", entry.Matters}, {"Evidence", entry.Evidence}, {"Next", entry.Next}} {
+					if part[1] != "" {
+						b.WriteString(strings.Repeat(" ", 14) + part[0] + "\n" + fold(part[1], width-16, strings.Repeat(" ", 16)))
+					}
+				}
+				continue
+			}
+			older++
+		case "quiet":
+			runs, parts := 0, []string{}
+			for _, result := range []string{"failed", "passed", "inconclusive"} {
+				if n := entry.Results[result]; n > 0 {
+					runs += n
+					parts = append(parts, fmt.Sprintf("%d %s", n, quietResults[result]))
+				}
+			}
+			line = fmt.Sprintf("%d check %s that changed nothing: %s", runs, plural(runs, "run"), strings.Join(parts, ", "))
+		case "pull":
+			line = fmt.Sprintf("Mentioned in #%d", entry.Pull)
+			if entry.Fixes {
+				line = fmt.Sprintf("Opened to fix this: #%d", entry.Pull)
+			}
+			if entry.Title != "" {
+				line += " · " + oneLine(entry.Title)
+			}
+			if entry.LiveAt == nil {
+				line += " · not live yet"
+			}
+		default:
+			line = oneLine(entry.What)
+			if entry.Detail != "" {
+				line += " · " + oneLine(entry.Detail)
+			}
+		}
+		b.WriteString(cut(at+line, max(width, 20)) + "\n")
+	}
+	if older > 0 {
+		fmt.Fprintf(&b, "\nThe %d older %s are their titles alone. packrat issues show %s --json has every one in full.\n", older, plural(older, "update"), id)
+	}
+	return b.String()
 }
 
 func eventText(event query.IssueEvent, width int) string {

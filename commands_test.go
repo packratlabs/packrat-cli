@@ -71,7 +71,13 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 		case r.URL.Path == "/issues/SHOP-2" && r.Method == http.MethodGet:
 			answer(200, `{"id":"SHOP-2","kind":"error","title":"NoMethodError: undefined method 'total' for nil","culprit":"CartsController#show","status":"unresolved","substatus":"regressed","severity":null,"events":3,"users":1,"times_seen":3,"first_seen":"2026-10-12T08:00:00Z","last_seen":"2026-10-20T20:41:00Z","part_of":"SHOP-3","first_release":"9f2c41e8aa","last_release":"a71b0c33dd","tags":{"browser":{"top":"Safari","count":2}},"event":{"event_id":"ev_1","occurred_at":"2026-10-20T20:41:00Z","release":"a71b0c33dd","transaction":"GET /cart","trace_id":"4bf92f35","exceptions":[{"type":"NoMethodError","value":"undefined method 'total' for nil","frames":[{"filename":"gems/rack.rb","lineno":9,"function":"call","in_app":false},{"filename":"app/controllers/carts_controller.rb","lineno":12,"function":"show","in_app":true},{"filename":"app/models/cart.rb","lineno":40,"function":"total","in_app":true}]}]}}`)
 		case r.URL.Path == "/issues/SHOP-3" && r.Method == http.MethodGet:
-			answer(200, `{"id":"SHOP-3","kind":"detected","title":"Checkout fails for gift cards","severity":"high","summary":"Gift card carts fail to pay.","status":"unresolved","events":3,"users":1,"times_seen":0,"first_seen":"2026-10-12T08:00:00Z","last_seen":"2026-10-20T20:41:00Z","errors":["SHOP-2"],"pull":486,"tags":{},"event":null}`)
+			answer(200, `{"id":"SHOP-3","kind":"detected","title":"Checkout fails for gift cards","severity":"high","summary":"Gift card carts fail to pay.","status":"unresolved","events":3,"users":1,"times_seen":0,"first_seen":"2026-10-12T08:00:00Z","last_seen":"2026-10-20T20:41:00Z","errors":["SHOP-2"],"pull":486,"tags":{},"event":null,`+
+				`"check":{"id":"chk_1","title":"Gift cards pay","what":"No gift card checkout fails.","state":"Failing","due_at":"2026-10-21T08:00:00Z"},`+
+				`"timeline":[{"at":"2026-10-12T08:00:00Z","kind":"event","what":"Check failed · issue opened","result":"failed"},`+
+				`{"at":"2026-10-13T08:00:00Z","kind":"quiet","results":{"failed":2}},`+
+				`{"at":"2026-10-14T09:00:00Z","kind":"update","tag":"watch","title":"Still failing","what_changed":"Two more failed.","next":"Read the gateway logs."},`+
+				`{"at":"2026-10-15T09:00:00Z","kind":"pull","pull":490,"fixes":true,"title":"Retry gift card captures"},`+
+				`{"at":"2026-10-21T08:00:00Z","kind":"event","what":"Check scheduled","result":"pending","future":true}]}`)
 		case r.URL.Path == "/issues/SHOP-9/resolve" || r.URL.Path == "/issues/SHOP-9":
 			answer(404, `{"message":"shop has no issue SHOP-9"}`)
 		case r.URL.Path == "/pulls/482/archive" && r.Method == http.MethodPatch:
@@ -117,7 +123,9 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 				`{"id":"chk_9","what":"PR #541 (merge 93428404) makes the check skip a moved item.","due_at":"2026-10-12T20:00:00Z","closed_at":"2026-10-12T20:43:00Z","outcome":"Held: 10 lines."},`+
 				`{"id":"chk_1","what":"Gift card totals are right.","due_at":"2026-10-20T21:00:00Z","pull":482,"asked":true}]}`)
 		case r.URL.Path == "/checks/chk_2":
-			answer(200, `{"id":"chk_2","what":"y","due_at":"2026-10-20T21:00:00Z","closed_at":"2026-10-16T10:05:00Z","result":"passed","outcome":"seen 199, matched 4","kind":"appears"}`)
+			answer(200, `{"id":"chk_2","title":"Cart totals appear","what":"y","due_at":"2026-10-20T21:00:00Z","closed_at":"2026-10-16T10:05:00Z","result":"passed","outcome":"seen 199, matched 4","kind":"appears",`+
+				`"sql":"SELECT count(*) AS seen FROM packrat_spans()","pass_when":"matched > 0","min_seen":50,`+
+				`"runs":[{"at":"2026-10-16T10:00:00Z","result":"pending","evidence":"seen 20, matched 0"},{"at":"2026-10-16T10:05:00Z","result":"passed","evidence":"seen 199, matched 4"}]}`)
 		case r.URL.Path == "/checks/chk_0":
 			answer(404, `{"type":"error","message":"No check chk_0 in your org."}`)
 		case r.URL.Path == "/checks/chk_1":
@@ -205,7 +213,13 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 			stdout:  "=== SHOP-2 NoMethodError: undefined method 'total' for nil\nStatus      unresolved, regressed\nSeverity    unrated\nEvents      3 from 1 user\nFirst seen  2026-10-12 08:00 UTC in 9f2c41e8\nLast seen   2026-10-20 20:41 UTC in a71b0c33\nWhere       CartsController#show\nPart of     SHOP-3\n\n=== Latest event ev_1\n2026-10-20 20:41 UTC · a71b0c33 · GET /cart\nTrace 4bf92f35\n\nNoMethodError: undefined method 'total' for nil\n  app/models/cart.rb:40 in total\n  app/controllers/carts_controller.rb:12 in show\n\n=== Tags (commonest value)\nbrowser              Safari (2)\n",
 			request: "GET /issues/SHOP-2?repo=acme%2Fshop"},
 		{name: "show an AI-detected issue with the errors under it", args: []string{"issues", "show", "SHOP-3", "--app", "shop"}, login: true, code: 0,
-			stdout: "=== SHOP-3 AI: Checkout fails for gift cards\nStatus      unresolved\nSeverity    high\nFirst seen  2026-10-12 08:00 UTC\nLast seen   2026-10-20 20:41 UTC\nErrors      SHOP-2\nPull        #486 (packrat pr show 486)\n\nSummary\n  Gift card carts fail to pay.\n", request: "GET /issues/SHOP-3?app=shop"},
+			stdout: "=== SHOP-3 AI: Checkout fails for gift cards\nStatus      unresolved\nSeverity    high\nFirst seen  2026-10-12 08:00 UTC\nLast seen   2026-10-20 20:41 UTC\nErrors      SHOP-2\nPull        #486 (packrat pr show 486)\n\nSummary\n  Gift card carts fail to pay.\n" +
+				"\n=== Check: Gift cards pay\nState       Failing\nNext run    2026-10-21 08:00 UTC\nDetails     packrat check show chk_1\n\n  No gift card checkout fails.\n" +
+				"\n=== Timeline, newest first\n21 Oct 08:00  Check scheduled\n15 Oct 09:00  Opened to fix this: #490 · Retry gift card captures · not live yet\n" +
+				"14 Oct 09:00  WATCH  Still failing\n              What changed\n                Two more failed.\n              Next\n                Read the gateway logs.\n" +
+				"13 Oct 08:00  2 check runs that changed nothing: 2 failed\n12 Oct 08:00  Check failed · issue opened\n", request: "GET /issues/SHOP-3?app=shop"},
+		{name: "open an issue's page shows the issue", args: []string{"open", "https://packrat.sh/orgs/org_a/apps/shop/production/issues/SHOP-3?rank=1"}, login: true, code: 0,
+			stdout: "=== SHOP-3 AI: Checkout fails for gift cards\n", request: "GET /issues/SHOP-3?app=shop%2Fproduction"},
 		{name: "show an issue as JSON keeps the event", args: []string{"issues", "show", "SHOP-2", "--app", "shop", "--json"}, login: true, code: 0, stdout: `"transaction": "GET /cart"`},
 		{name: "show an issue that is not there", args: []string{"issues", "show", "SHOP-9", "--app", "shop"}, login: true, code: 1, stderr: "packrat issues show: shop has no issue SHOP-9"},
 		{name: "show needs one issue ID", args: []string{"issues", "show"}, login: true, code: 2, stderr: "show, resolve, archive, reopen or seen and an issue ID", none: true},
@@ -240,7 +254,8 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "check show reads the check by its id", args: []string{"check", "show", "chk_1"}, login: true, code: 0,
 			stdout: "chk_1 · closed 2026-10-16 10:00 UTC\n\nAsked\n  x\n\nResult\n  Closed by a developer before it was verified.\n", request: "GET /checks/chk_1"},
 		{name: "check show names a closed check's result", args: []string{"check", "show", "chk_2"}, login: true, code: 0,
-			stdout: "chk_2 · passed 2026-10-16 10:05 UTC\n\nAsked\n  y\n\nResult\n  seen 199, matched 4\n"},
+			stdout: "=== Cart totals appear\nchk_2 · passed 2026-10-16 10:05 UTC\n\nAsked\n  y\n\nPasses when matched > 0\nMin seen    50\n\nSQL\n  SELECT count(*) AS seen FROM packrat_spans()\n" +
+				"\nResult\n  seen 199, matched 4\n\n=== Runs, newest first\n16 Oct 10:05  passed        seen 199, matched 4\n16 Oct 10:00  pending       seen 20, matched 0\n"},
 		{name: "check show of one that is not there", args: []string{"check", "show", "chk_0"}, login: true, code: 1, stderr: "packrat check show: No check chk_0 in your org."},
 		{name: "check list", args: []string{"check", "list", "--app", "shop", "--pull", "482"}, login: true, code: 0, stdout: "=== shop/production checks\n\nPR     STATUS", request: "GET /checks?app=shop&pull=482"},
 		{name: "no app, with more than one", args: []string{"check", "list"}, login: true, code: 2, stderr: "Error: No app specified. This key has access to claude-code and colorbook.\nUSAGE: packrat check list --app <app-name>\n"},
