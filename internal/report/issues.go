@@ -92,7 +92,11 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 	for _, row := range rows {
 		fmt.Fprintf(&b, "%-11s %s\n", row[0], row[1])
 	}
-	for _, part := range [][2]string{{"Summary", issue.Summary}, {"Normal", issue.Normal}, {"Reason", issue.Reason}} {
+	reason := issue.Reason
+	if len(issue.Timeline) > 0 {
+		reason = ""
+	}
+	for _, part := range [][2]string{{"Summary", issue.Summary}, {"Normal", issue.Normal}, {"Reason", reason}} {
 		if part[1] != "" {
 			b.WriteString("\n" + part[0] + "\n" + fold(part[1], width-2, "  "))
 		}
@@ -145,8 +149,8 @@ func issueCheck(check query.Check, status string, width int) string {
 	return b.String()
 }
 
-// timeline writes an AI-detected issue's history newest first: the updates Packrat wrote about it, the check runs
-// that changed something, its moves and the pull requests that name it.
+// timeline writes an issue's history newest first: the updates Packrat wrote about it, the check runs that changed
+// something, its moves with who made them and why, and the pull requests that name it.
 func timeline(id string, entries []query.TimelineEntry, width int) string {
 	var b strings.Builder
 	b.WriteString("=== Timeline, newest first\n")
@@ -189,13 +193,24 @@ func timeline(id string, entries []query.TimelineEntry, width int) string {
 			if entry.LiveAt == nil {
 				line += " · not live yet"
 			}
+		case "moves":
+			line = oneLine(entry.What)
+			if len(entry.Moves) > 0 {
+				line += " · from " + day(entry.Moves[0].At)
+			}
 		default:
 			line = oneLine(entry.What)
+			if entry.By != "" {
+				line += " " + oneLine(entry.By)
+			}
 			if entry.Detail != "" {
 				line += " · " + oneLine(entry.Detail)
 			}
 		}
 		b.WriteString(cut(at+line, max(width, 20)) + "\n")
+		if entry.Reason != "" {
+			b.WriteString(fold(entry.Reason, width-16, strings.Repeat(" ", 14)))
+		}
 	}
 	if older > 0 {
 		fmt.Fprintf(&b, "\nThe %d older %s are their titles alone. packrat issues show %s --json has every one in full.\n", older, plural(older, "update"), id)

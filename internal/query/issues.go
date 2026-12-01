@@ -94,9 +94,10 @@ type IssueDetail struct {
 	Timeline     []TimelineEntry     `json:"timeline,omitempty"`
 }
 
-// TimelineEntry is one entry of an AI-detected issue's timeline. Kind says which fields it has: an update the
-// analyst wrote, an event (a check run that changed something, a move or the next run), the quiet runs between
-// two events counted by result, or a pull request that names the issue.
+// TimelineEntry is one entry of an issue's timeline. Kind says which fields it has: an update the analyst wrote,
+// an event (a check run that changed something, a move or the next run), a run of moves Packrat made alone, the
+// quiet runs between two events counted by result, or a pull request that names the issue. A move says who made
+// it in By, and why in Reason.
 type TimelineEntry struct {
 	At          time.Time      `json:"at"`
 	Kind        string         `json:"kind"`
@@ -114,6 +115,17 @@ type TimelineEntry struct {
 	Pull        int            `json:"pull,omitempty"`
 	Fixes       bool           `json:"fixes,omitempty"`
 	LiveAt      *time.Time     `json:"live_at,omitempty"`
+	By          string         `json:"by,omitempty"`
+	Reason      string         `json:"reason,omitempty"`
+	Moves       []TimelineMove `json:"moves,omitempty"`
+}
+
+// TimelineMove is one move in a run that Packrat made alone: a resolve, or the event that reopened it.
+type TimelineMove struct {
+	At        time.Time `json:"at"`
+	Status    string    `json:"status"`
+	Substatus string    `json:"substatus,omitempty"`
+	By        string    `json:"by,omitempty"`
 }
 
 // TagValue is the commonest value of one tag over an issue's latest events, and how many carried it.
