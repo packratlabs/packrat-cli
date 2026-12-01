@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -103,9 +104,20 @@ func (c Client) In(org, repo string) Client {
 }
 
 // SetupState reads how far setup has come for the client's repository.
+//
+// Someone new has no org until Packrat is installed on the account that owns the repository. The site answers that 404
+// with the GitHub half of a state, which is returned as a state GitHub cannot read yet, so setup opens GitHub and waits.
 func (c Client) SetupState(ctx context.Context) (Setup, error) {
 	var setup Setup
-	return setup, c.get(ctx, "/setup/state", &setup)
+	body, err := c.send(ctx, http.MethodGet, "/setup/state", "", "application/json", nil)
+	var missing *NotFoundError
+	if errors.As(err, &missing) && json.Unmarshal(body, &setup) == nil && setup.GitHub.InstallURL != "" {
+		return setup, nil
+	}
+	if err != nil {
+		return Setup{}, err
+	}
+	return setup, decode(c.BaseURL, body, &setup)
 }
 
 // ConnectRepository connects the client's repository to the service named, an app that reported before setup ran, or
