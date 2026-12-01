@@ -21,6 +21,7 @@ import (
 const (
 	setupUnread      = `{"repository":"acme/shop","org":{"id":"org_a","name":"Acme"},"github":{"configured":true,"readable":false,"accounts":[],"install_url":"/github/setup?state=s1"},"connected":false,"apps":[],"setup_url":"/orgs/org_a/apps/setup?framework=rails"}`
 	setupWrong       = `{"repository":"acme/shop","org":{"id":"org_a","name":"Acme"},"github":{"configured":true,"readable":false,"accounts":["dana"],"install_url":"/github/setup?state=s1"},"connected":false,"apps":[],"setup_url":"/orgs/org_a/apps/setup?framework=rails"}`
+	setupNoOrg       = `{"type":"error","message":"Packrat isn't installed on acme on GitHub, or you can't reach it there.","repository":"acme/shop","github":{"configured":true,"readable":false,"accounts":[],"install_url":"/github/setup?repo=acme%2Fshop"}}`
 	setupNoApp       = `{"repository":"acme/shop","org":{"id":"org_a","name":"Acme"},"github":{"configured":false,"readable":false,"accounts":[],"install_url":null},"connected":false,"apps":[],"setup_url":"/orgs/org_a/apps/setup?framework=rails"}`
 	setupUnconnected = `{"repository":"acme/shop","org":{"id":"org_a","name":"Acme"},"github":{"configured":true,"readable":true,"account":"acme","accounts":["acme"]},"connected":true,"unconnected":[{"service":"shop","envs":["development","production"],"last_data_at":"2026-11-14T17:58:00Z"},{"service":"blog","envs":["production"],"last_data_at":null}],"apps":[],"setup_url":"/s","now":"2026-11-14T18:00:00Z"}`
 	setupAdopted     = `{"repository":"acme/shop","org":{"id":"org_a","name":"Acme"},"github":{"configured":true,"readable":true,"accounts":["acme"]},"connected":true,"unconnected":[],` + setupApps + `,"setup_url":"/s"}`
@@ -47,8 +48,10 @@ type setupCase struct {
 	args []string
 	// states are the answers of GET /setup/state in turn, the last one repeating; connect is POST /setup/repository's,
 	// or the last state when empty.
-	states      []string
-	stateCode   int
+	states    []string
+	stateCode int
+	// notFound is how many of the first states answer 404: the account that owns the repository has no Packrat yet.
+	notFound    int
 	connect     string
 	connectCode int
 	signedOut   bool
@@ -280,6 +283,20 @@ func TestSetup(t *testing.T) {
 			stdout: []string{"✓ PR Verification 2 of 2 checks passed\n\nSetup is complete. Packrat verifies every pull request Claude Code opens in acme/shop.\n" +
 				"In Claude Code, type /packrat to see how each one did in production.\n"},
 			absent: []string{"[Y/n]", "issuecomment"}},
+		{name: "an account with no Packrat yet opens GitHub, waits through the 404s, and goes on once it is installed",
+			args: []string{"--no-claude"}, states: []string{setupNoOrg, setupNoOrg, setupReadable}, notFound: 2, files: rails, plugins: pluginListed,
+			terminal: true, stdin: "\n", code: 0, browsed: "SITE/github/setup?repo=acme%2Fshop",
+			stdout: []string{"Waiting for you to approve Packrat for acme/shop on GitHub", "✓ GitHub          Packrat can read acme/shop",
+				"SITE/orgs/org_a/apps/setup?framework=rails"},
+			asked: []string{"POST /setup/repository?repo=acme%2Fshop"}},
+		{name: "piped, an account with no Packrat yet prints the page and ends without waiting",
+			states: []string{setupNoOrg}, notFound: 1, files: rails, plugins: pluginListed, code: 0,
+			stdout: []string{"Open this page and approve Packrat for acme/shop:\n                  SITE/github/setup?repo=acme%2Fshop",
+				"Next: approve Packrat on GitHub, then run packrat setup again."},
+			unasked: []string{"/setup/repository"}},
+		{name: "a 404 that names no page to open is said and fails",
+			states: []string{`{"type":"error","message":"Packrat isn't installed on acme on GitHub."}`}, notFound: 1, files: rails, code: 1,
+			stderr: "Packrat isn't installed on acme on GitHub."},
 		{name: "the API refusing the state is said and fails",
 			states:    []string{`{"type":"error","message":"you belong to more than one org, and none of them reads acme/shop yet. Name the one to set up with org= (in the CLI, --org): org_a (Acme) and org_b (Bolt)."}`},
 			stateCode: 400, files: rails, code: 1, stderr: "Name the one to set up with org= (in the CLI, --org)"},
@@ -355,6 +372,10 @@ func runSetupCase(t *testing.T, tc setupCase) {
 		case r.URL.Path == "/setup/state":
 			state := tc.states[min(polls, len(tc.states)-1)]
 			polls++
+			if polls <= tc.notFound {
+				answer(404, state)
+				return
+			}
 			answer(tc.stateCode, state)
 		case r.URL.Path == "/setup/events" && r.Method == http.MethodPost:
 			body, _ := io.ReadAll(r.Body)

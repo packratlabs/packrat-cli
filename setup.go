@@ -318,7 +318,7 @@ func setupSteps(w world, log *setupLog, args []string, stdout, stderr io.Writer)
 	if err != nil {
 		return say(stderr, fmt.Sprintf("\npackrat setup: %v\n", err), exitFailed)
 	}
-	if _, code = setupGitHub(w, out, client, state, *noBrowser, stderr); code == exitWaiting {
+	if state, code = setupGitHub(w, out, client, state, *noBrowser, stderr); code == exitWaiting {
 		return exitOK
 	} else if code != exitOK {
 		return code
