@@ -200,10 +200,11 @@ func commands() map[string]command {
 				{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"},
 				{"--json", "output the API response as JSON"},
 			},
-			description: "Shows the issue's status, severity, counts and summary. For an error, it also shows the latest\n" +
-				"event's exception and in-app frames, and the commonest value of each tag. For an AI-detected\n" +
-				"issue, it lists the errors under it, its check, and its timeline newest first, with the three\n" +
-				"newest updates in full. --json has every update in full.",
+			description: "Shows the issue's status, severity, counts and summary, and its timeline newest first: each\n" +
+				"resolve, archive and reopen with who made it and the reason they gave. For an error, it also\n" +
+				"shows the latest event's exception and in-app frames, and the commonest value of each tag. For\n" +
+				"an AI-detected issue, it lists the errors under it, its check, and the three newest updates in\n" +
+				"full. --json has every update in full.",
 			examples: []string{"packrat issues show SHOP-41", "packrat issues show SHOP-41 --json"},
 		},
 		"issues resolve": {
@@ -211,7 +212,7 @@ func commands() map[string]command {
 			usage:   "packrat issues resolve ID [--reason TEXT] [--app SERVICE] [--json]",
 			args:    [][2]string{{"ID", "issue ID, such as SHOP-41, from packrat issues"}},
 			flags: [][2]string{
-				{"--reason=<value>", "why, for the analyst to read in its next daily summary"},
+				{"--reason=<value>", "why, shown on the issue's timeline to your team and read by Packrat"},
 				{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"},
 				{"--json", "output the API response as JSON"},
 			},
@@ -226,7 +227,7 @@ func commands() map[string]command {
 			args:    [][2]string{{"ID", "issue ID, such as SHOP-41, from packrat issues"}},
 			flags: [][2]string{
 				{"--until=<value>", "escalating (default): it comes back if it escalates; forever: it never does"},
-				{"--reason=<value>", "why, for the analyst to read in its next daily summary"},
+				{"--reason=<value>", "why, shown on the issue's timeline to your team and read by Packrat"},
 				{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"},
 				{"--json", "output the API response as JSON"},
 			},
