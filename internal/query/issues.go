@@ -82,13 +82,38 @@ func (c Client) Issues(ctx context.Context, where Where, filter IssueFilter) (Is
 }
 
 // IssueDetail is one issue as GET /issues/:id answers it: the issue, the releases it spans, the tags of its
-// events with the commonest value of each, and its latest event. An AI-detected issue has no events of its own.
+// events with the commonest value of each, and its latest event. An AI-detected issue has no events of its own;
+// it has its check and its timeline instead.
 type IssueDetail struct {
 	Issue
 	FirstRelease string              `json:"first_release"`
 	LastRelease  string              `json:"last_release"`
 	Tags         map[string]TagValue `json:"tags"`
 	Event        *IssueEvent         `json:"event"`
+	Check        *Check              `json:"check,omitempty"`
+	Timeline     []TimelineEntry     `json:"timeline,omitempty"`
+}
+
+// TimelineEntry is one entry of an AI-detected issue's timeline. Kind says which fields it has: an update the
+// analyst wrote, an event (a check run that changed something, a move or the next run), the quiet runs between
+// two events counted by result, or a pull request that names the issue.
+type TimelineEntry struct {
+	At          time.Time      `json:"at"`
+	Kind        string         `json:"kind"`
+	Tag         string         `json:"tag,omitempty"`
+	Title       string         `json:"title,omitempty"`
+	WhatChanged string         `json:"what_changed,omitempty"`
+	Matters     string         `json:"matters,omitempty"`
+	Evidence    string         `json:"evidence,omitempty"`
+	Next        string         `json:"next,omitempty"`
+	What        string         `json:"what,omitempty"`
+	Result      string         `json:"result,omitempty"`
+	Detail      string         `json:"detail,omitempty"`
+	Future      bool           `json:"future,omitempty"`
+	Results     map[string]int `json:"results,omitempty"`
+	Pull        int            `json:"pull,omitempty"`
+	Fixes       bool           `json:"fixes,omitempty"`
+	LiveAt      *time.Time     `json:"live_at,omitempty"`
 }
 
 // TagValue is the commonest value of one tag over an issue's latest events, and how many carried it.

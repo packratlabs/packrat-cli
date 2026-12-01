@@ -134,7 +134,15 @@ SHOP-9   —              3      1  NoMethodError: undefined method 'total' for 
 
 `packrat issues show SHOP-9` reads one issue: its status, severity, counts and summary. For an error, it
 also shows the latest event's exception with its in-app frames, innermost first, and the commonest value of
-each tag. For an AI-detected issue, it lists the errors under it.
+each tag. For an AI-detected issue, it lists the errors under it, its check with the command that shows it, and
+its timeline newest first: the updates Packrat wrote, with the three newest in full, the check runs that changed
+something, its moves and the pull requests that name it. `--json` has every update in full.
+
+`packrat check show chk_d2ps8ce3n1j9` reads one check: what it asks, the rule that passes or fails it, its SQL as
+written, and its runs newest first with what each saw.
+
+`packrat open` reads an issue's page link with `packrat issues show`, as it reads a pull request's link with
+`packrat pr show`.
 
 `packrat issues resolve SHOP-14`, `packrat issues archive SHOP-14` and `packrat issues reopen SHOP-14`
 change an issue as the buttons on its Issues page do. `--reason` says why, and the analyst reads it in its
