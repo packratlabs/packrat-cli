@@ -1,0 +1,4 @@
+Mail goes to   you@example.com
+Issue alerts   on     a mail for each new issue in an app you can see
+
+Turn them off with: packrat settings set issue-alerts off

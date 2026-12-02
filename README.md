@@ -323,6 +323,26 @@ bld config:set PACKRAT_API_KEY=$(packrat keys create --name "deploy agent" --pla
 The key is made in your name, so it stops working if you leave the org, and the org's keys page lists it,
 where you can revoke it. It reads every app in the org. You need your own sign-in from `packrat login`.
 
+### settings
+
+`packrat settings` shows the address Packrat mails you at, and whether issue alerts are on. An issue
+alert is a mail for each new issue in an app you can see.
+
+```
+$ packrat settings
+Mail goes to   you@example.com
+Issue alerts   on     a mail for each new issue in an app you can see
+
+Turn them off with: packrat settings set issue-alerts off
+```
+
+To stop the alerts, run `packrat settings set issue-alerts off`, and `on` to start them again. The
+change is yours alone: your teammates still get the alerts they have on. `--json` outputs the API
+response.
+
+Settings belong to you, not to an org, so they need your own sign-in from `packrat login`. With an org's
+API key in `PACKRAT_API_KEY`, both commands fail and say so.
+
 ### feedback
 
 `packrat feedback` reports to the Packrat team that Packrat got in your way: a command that's missing,
