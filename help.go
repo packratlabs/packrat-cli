@@ -125,6 +125,25 @@ func commands() map[string]command {
 				"bld config:set PACKRAT_API_KEY=$(packrat keys create --name \"deploy agent\" --plain) -a shop",
 			},
 		},
+		"settings": {
+			summary: "see where Packrat mails you, and whether it mails you about new issues",
+			usage:   "packrat settings [--json]",
+			flags:   [][2]string{{"--json", "output the API response as JSON"}},
+			description: "Shows the address Packrat mails you at, and whether issue alerts are on. An issue alert is a\n" +
+				"mail for each new issue in an app you can see.\n\n" +
+				"Settings are yours, not your org's, so they need your own sign-in from packrat login. An org's\n" +
+				"API key can't read or change them. To change one, run packrat settings set.",
+			examples: []string{"packrat settings", "packrat settings --json"},
+		},
+		"settings set": {
+			summary: "turn issue alerts on or off",
+			usage:   "packrat settings set issue-alerts on|off [--json]",
+			args:    [][2]string{{"issue-alerts on|off", "on, for a mail about each new issue in an app you can see, or off, for none"}},
+			flags:   [][2]string{{"--json", "output the API response as JSON"}},
+			description: "Changes the setting for you alone. Your teammates still get the alerts they have on. Needs your\n" +
+				"own sign-in from packrat login.",
+			examples: []string{"packrat settings set issue-alerts off", "packrat settings set issue-alerts on"},
+		},
 		"feedback": {
 			summary: "report to the Packrat team what Packrat got in your way",
 			usage:   "packrat feedback --task TASK --kind KIND --impact IMPACT [--about NAME] [--app APP] < DESCRIPTION",

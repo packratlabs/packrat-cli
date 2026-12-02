@@ -1,0 +1,1 @@
+Issue alerts are off. Packrat won't mail you@example.com about new issues.
