@@ -170,6 +170,8 @@ func dispatch(w world, args []string, stdout, stderr io.Writer) int {
 		return runQueue(w, args[1:], stdout, stderr)
 	case "settings":
 		return runSettings(w, args[1:], stdout, stderr)
+	case "org":
+		return runOrg(w, args[1:], stdout, stderr)
 	default:
 		return say(stderr, fmt.Sprintf("packrat: %q is not a packrat command. Run packrat help to see all commands.\n", args[0]), exitUsage)
 	}
