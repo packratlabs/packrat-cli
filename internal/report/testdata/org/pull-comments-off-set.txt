@@ -1,0 +1,1 @@
+Pull request comments are off. Packrat won't comment on the pull requests of any app in shop.

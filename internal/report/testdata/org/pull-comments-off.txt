@@ -1,0 +1,4 @@
+Org             shop (org_abc123def456)
+Pull comments   off    a comment on a pull request when its verification changes
+
+Turn them on with: packrat org set pull-comments on

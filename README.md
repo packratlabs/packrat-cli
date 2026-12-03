@@ -343,6 +343,24 @@ response.
 Settings belong to you, not to an org, so they need your own sign-in from `packrat login`. With an org's
 API key in `PACKRAT_API_KEY`, both commands fail and say so.
 
+### org
+
+`packrat org` shows the org the command reads, and whether Packrat comments on its pull requests: when a
+verification changes state, and when an agent fixes a failed one or says it needs a person.
+
+```
+$ packrat org
+Org             shop (org_abc123def456)
+Pull comments   on     a comment on a pull request when its verification changes
+
+Turn them off with: packrat org set pull-comments off
+```
+
+To stop the comments, run `packrat org set pull-comments off`, and `on` to start them again. The change
+applies to every app in the org and to everyone in it. Packrat still verifies each pull request, and PR
+Verifications still shows the result. `--org` picks the org, as for any command, and `--json` outputs
+the API response.
+
 ### feedback
 
 `packrat feedback` reports to the Packrat team that Packrat got in your way: a command that's missing,

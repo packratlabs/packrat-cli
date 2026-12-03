@@ -144,6 +144,24 @@ func commands() map[string]command {
 				"own sign-in from packrat login.",
 			examples: []string{"packrat settings set issue-alerts off", "packrat settings set issue-alerts on"},
 		},
+		"org": {
+			summary: "see whether Packrat comments on your org's pull requests",
+			usage:   "packrat org [--json]",
+			flags:   [][2]string{{"--json", "output the API response as JSON"}},
+			description: "Shows the org the command reads, and whether Packrat comments on its pull requests: when a\n" +
+				"verification changes state, and when an agent fixes a failed one or says it needs a person. To\n" +
+				"change it, run packrat org set.",
+			examples: []string{"packrat org", "packrat org --org org_abc123def456"},
+		},
+		"org set": {
+			summary: "turn Packrat's comments on pull requests on or off",
+			usage:   "packrat org set pull-comments on|off [--json]",
+			args:    [][2]string{{"pull-comments on|off", "on, for a comment when a pull request's verification changes, or off, for none"}},
+			flags:   [][2]string{{"--json", "output the API response as JSON"}},
+			description: "Changes the setting for every app in the org, and for everyone in it. Packrat still verifies each\n" +
+				"pull request, and PR Verifications still shows the result.",
+			examples: []string{"packrat org set pull-comments off", "packrat org set pull-comments on"},
+		},
 		"feedback": {
 			summary: "report to the Packrat team what Packrat got in your way",
 			usage:   "packrat feedback --task TASK --kind KIND --impact IMPACT [--about NAME] [--app APP] < DESCRIPTION",
