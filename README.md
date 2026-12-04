@@ -396,10 +396,13 @@ line. For the tables and macros you can query, see the [API reference](https://p
 
 ```
 $ packrat apps
-APP               LAST DATA
-shop/production   now
-shop/development  3 hours ago
+APP               LAST DATA    REPOSITORY
+shop/production   now          acme/shop
+shop/development  3 hours ago  acme/shop
 ```
+
+An app whose REPOSITORY is `none` sends data, but Packrat verifies none of its pull requests until you
+run `packrat setup --app <service>` in its repository.
 
 If you don't recognize an app, it's usually one of yours reporting under a different name, such as
 an unset service name or an unexpected environment.
