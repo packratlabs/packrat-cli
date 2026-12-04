@@ -1,0 +1,22 @@
+packrat status  enableio/production
+
+  SIGNAL      SOURCE           KEPT  LAST DATA
+  Exceptions  packrat-rails    yes   no exceptions yet
+  Traces      packrat-rails    yes   now
+  Logs        packrat-rails    yes   4 minutes ago
+  Metrics     nothing yet
+  Replays     nothing yet
+
+3 of 5 signals are connected.
+
+  Hosts
+  HOST                                    SENT BY              COMMAND                      LAST DATA
+  2026-JAS-MBP-M5-Max.local               packrat-rails 0.7.0  bin/rails assets:precompile  now
+  enable-production-web-659fdf7bc8-mbkr7  packrat-rails 0.4.3  puma                         3 hours ago
+
+  Settings at boot on 2026-JAS-MBP-M5-Max.local (bin/rails assets:precompile, now)
+  service.name     enableio    (the Rails module name, Enableio)
+  environment      production  (RAILS_ENV)
+  service.version  -           (none of BUILD_COMMIT, HEROKU_SLUG_COMMIT and SOURCE_VERSION is set)
+  ingest key       set         (PACKRAT_INGEST_KEY)
+  privacy          standard    (default)

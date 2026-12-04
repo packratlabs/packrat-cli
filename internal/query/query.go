@@ -117,6 +117,39 @@ type App struct {
 	Repository  string     `json:"repository"`
 	FirstSeenAt time.Time  `json:"first_seen_at"`
 	LastDataAt  *time.Time `json:"last_data_at"`
+	// SentBy is the library that sent the app's latest data, such as "packrat-rails 0.4.3".
+	SentBy string     `json:"sent_by,omitempty"`
+	Hosts  *HostCount `json:"hosts,omitempty"`
+}
+
+// HostCount is how many hosts sent the app data in the day before its latest data, and the latest of them.
+type HostCount struct {
+	Count  int    `json:"count"`
+	Latest string `json:"latest"`
+}
+
+// Host is one host that sent an app data, with what the app said about itself when it started there.
+type Host struct {
+	Host        string     `json:"host"`
+	SentBy      string     `json:"sent_by"`
+	Command     string     `json:"command"`
+	FirstSeenAt *time.Time `json:"first_seen_at"`
+	LastSeenAt  *time.Time `json:"last_seen_at"`
+	Boot        *Boot      `json:"boot"`
+}
+
+// Boot is the line packrat-rails sends when a process starts: each setting, and where its value came from.
+type Boot struct {
+	At       *time.Time `json:"at"`
+	Command  string     `json:"command"`
+	Settings []Setting  `json:"settings"`
+}
+
+// Setting is one value the library settled on at boot. Source names where it came from, such as OTEL_SERVICE_NAME.
+type Setting struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Source string `json:"source"`
 }
 
 // Apps is the answer of GET /apps. Now is the API's clock, so that an age needs no clock of ours.
@@ -147,6 +180,8 @@ type Status struct {
 	Now      time.Time `json:"now"`
 	Signals  []Signal  `json:"signals"`
 	Warnings []string  `json:"warnings"`
+	// HostList is the answer's hosts, most recent first. It shadows App.Hosts, the count GET /apps gives.
+	HostList []Host `json:"hosts,omitempty"`
 }
 
 // Client reads the API with one key. Version and Agent go in the User-Agent, and when Heard is set,
@@ -192,6 +227,35 @@ func (c Client) Status(ctx context.Context, app string) (Status, error) {
 		}
 	}
 	return status, nil
+}
+
+// Deleting is the answer of DELETE /apps: the apps whose data and files Packrat is deleting.
+type Deleting struct {
+	Deleting []string `json:"deleting"`
+}
+
+// DeleteApps deletes app, which is service/env, or with allEnvs every environment of the service app names.
+// With force it deletes an app that sent data in the last hour, which its next request makes again.
+func (c Client) DeleteApps(ctx context.Context, app string, allEnvs, force bool) (Deleting, error) {
+	values := url.Values{"app": {app}}
+	if allEnvs {
+		values.Set("all_envs", "true")
+	}
+	if force {
+		values.Set("force", "true")
+	}
+	body, err := c.send(ctx, http.MethodDelete, "/apps?"+values.Encode(), "", "application/json", nil)
+	if err != nil {
+		return Deleting{}, err
+	}
+	var deleting Deleting
+	if err := decode(c.BaseURL, body, &deleting); err != nil {
+		return Deleting{}, err
+	}
+	if deleting.Deleting == nil {
+		deleting.Deleting = []string{}
+	}
+	return deleting, nil
 }
 
 func (c Client) get(ctx context.Context, path string, into any) error {

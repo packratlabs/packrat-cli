@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -178,6 +179,9 @@ func dispatch(w world, args []string, stdout, stderr io.Writer) int {
 }
 
 func runApps(w world, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "delete" {
+		return runAppsDelete(w, args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("apps", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	asJSON := fs.Bool("json", false, "")
@@ -205,6 +209,70 @@ func runApps(w world, args []string, stdout, stderr io.Writer) int {
 	}
 	if err := write(stdout, apps); err != nil {
 		return say(stderr, fmt.Sprintf("packrat apps: %v\n", err), exitFailed)
+	}
+	return exitOK
+}
+
+const deleteUsage = "packrat apps delete: name one app, such as packrat apps delete shop/staging, or a service with --all-envs, such as packrat apps delete shop --all-envs\n"
+
+// runAppsDelete deletes one app, or every environment of a service, after the person types its name back.
+func runAppsDelete(w world, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("apps delete", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	allEnvs := fs.Bool("all-envs", false, "")
+	yes := fs.Bool("yes", false, "")
+	fs.BoolVar(yes, "y", false, "")
+	force := fs.Bool("force", false, "")
+	asJSON := fs.Bool("json", false, "")
+	extra, err := parseInterleaved(fs, args)
+	if errors.Is(err, flag.ErrHelp) {
+		text, _ := helpFor([]string{"apps", "delete"})
+		return say(stdout, text, exitOK)
+	}
+	if err != nil {
+		return say(stderr, fmt.Sprintf("packrat apps delete: %v\n", err), exitUsage)
+	}
+	if len(extra) != 1 || extra[0] == "" {
+		return say(stderr, deleteUsage, exitUsage)
+	}
+	name := extra[0]
+	service, env, named := strings.Cut(name, "/")
+	switch {
+	case *allEnvs && named:
+		return say(stderr, fmt.Sprintf("packrat apps delete: --all-envs takes a service, not an app: packrat apps delete %s --all-envs\n", service), exitUsage)
+	case !*allEnvs && (!named || service == "" || env == ""):
+		return say(stderr, deleteUsage, exitUsage)
+	}
+	if !*yes {
+		if !w.terminal {
+			return say(stderr, fmt.Sprintf("packrat apps delete: nobody is at a terminal to confirm. To delete %s, pass --yes.\n", name), exitUsage)
+		}
+		what := name
+		if *allEnvs {
+			what = "every environment of " + name
+		}
+		if code := say(stdout, fmt.Sprintf("This deletes %s: its data, files, issues and checks. You can't undo it.\nType %s to confirm: ", what, name), exitOK); code != exitOK {
+			return code
+		}
+		typed, _ := bufio.NewReader(w.stdin).ReadString('\n')
+		if strings.TrimSpace(typed) != name {
+			return say(stderr, "packrat apps delete: the name you typed doesn't match, so nothing was deleted.\n", exitFailed)
+		}
+	}
+	client, err := newClient(w)
+	if err != nil {
+		return say(stderr, fmt.Sprintf("packrat apps delete: %v\n", err), exitUsage)
+	}
+	deleting, err := client.DeleteApps(context.Background(), name, *allEnvs, *force)
+	if err != nil {
+		return say(stderr, fmt.Sprintf("packrat apps delete: %v\n", err), exitFailed)
+	}
+	write := report.Deleting
+	if *asJSON {
+		write = report.DeletingJSON
+	}
+	if err := write(stdout, deleting); err != nil {
+		return say(stderr, fmt.Sprintf("packrat apps delete: %v\n", err), exitFailed)
 	}
 	return exitOK
 }

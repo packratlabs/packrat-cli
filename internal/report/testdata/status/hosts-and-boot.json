@@ -1,0 +1,105 @@
+{
+  "app": "enableio/production",
+  "service": "enableio",
+  "env": "production",
+  "first_seen_at": "2026-10-26T14:00:00Z",
+  "last_data_at": "2026-10-26T14:59:30Z",
+  "now": "2026-10-26T15:00:00Z",
+  "signals": [
+    {
+      "signal": "exceptions",
+      "quiet": false,
+      "sources": [
+        {
+          "source": "packrat-rails",
+          "name": "packrat-rails",
+          "kept": true,
+          "last_seen_at": null
+        }
+      ]
+    },
+    {
+      "signal": "traces",
+      "quiet": false,
+      "sources": [
+        {
+          "source": "packrat-rails",
+          "name": "packrat-rails",
+          "kept": true,
+          "last_seen_at": "2026-10-26T14:59:30Z"
+        }
+      ]
+    },
+    {
+      "signal": "logs",
+      "quiet": false,
+      "sources": [
+        {
+          "source": "packrat-rails",
+          "name": "packrat-rails",
+          "kept": true,
+          "last_seen_at": "2026-10-26T14:56:00Z"
+        }
+      ]
+    },
+    {
+      "signal": "metrics",
+      "quiet": false,
+      "sources": []
+    },
+    {
+      "signal": "replays",
+      "quiet": false,
+      "sources": []
+    }
+  ],
+  "warnings": [],
+  "hosts": [
+    {
+      "host": "2026-JAS-MBP-M5-Max.local",
+      "sent_by": "packrat-rails 0.7.0",
+      "command": "bin/rails assets:precompile",
+      "first_seen_at": "2026-10-26T14:50:00Z",
+      "last_seen_at": "2026-10-26T14:59:30Z",
+      "boot": {
+        "at": "2026-10-26T14:59:28Z",
+        "command": "bin/rails assets:precompile",
+        "settings": [
+          {
+            "name": "service.name",
+            "value": "enableio",
+            "source": "the Rails module name, Enableio"
+          },
+          {
+            "name": "environment",
+            "value": "production",
+            "source": "RAILS_ENV"
+          },
+          {
+            "name": "service.version",
+            "value": "",
+            "source": "none of BUILD_COMMIT, HEROKU_SLUG_COMMIT and SOURCE_VERSION is set"
+          },
+          {
+            "name": "ingest key",
+            "value": "set",
+            "source": "PACKRAT_INGEST_KEY"
+          },
+          {
+            "name": "privacy",
+            "value": "standard",
+            "source": "default"
+          }
+        ]
+      }
+    },
+    {
+      "host": "enable-production-web-659fdf7bc8-mbkr7",
+      "sent_by": "packrat-rails 0.4.3",
+      "command": "puma",
+      "first_seen_at": "2026-10-25T10:00:00Z",
+      "last_seen_at": "2026-10-26T12:00:00Z",
+      "boot": null
+    }
+  ]
+}

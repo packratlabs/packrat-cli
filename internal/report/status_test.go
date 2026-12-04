@@ -27,6 +27,8 @@ func TestStatus(t *testing.T) {
 		{name: "claimed-not-seen", sending: true},
 		{name: "packrat-rails", sending: true},
 		{name: "browser-events", sending: true},
+		{name: "hosts-and-boot", sending: true},
+		{name: "hosts-without-boot", sending: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -90,6 +92,17 @@ func TestApps(t *testing.T) {
 			{App: "shop/production", Service: "shop", Env: "production", Repository: "acme/shop", LastDataAt: &recent},
 			{App: "shop/unset", Service: "shop", Env: "unset", LastDataAt: &old},
 		}, want: "APP                     LAST DATA    REPOSITORY\nclaude-code/production  now          none\nhiragana/staging        now          none\nshop/production         now          acme/shop\nshop/unset              3 hours ago  none\n"},
+		{name: "the library and hosts that sent each app, a long host shortened", apps: []query.App{
+			{App: "enable/production", Service: "enable", Env: "production", Repository: "aluminumio/enable", LastDataAt: &recent,
+				SentBy: "packrat-rails 0.4.3", Hosts: &query.HostCount{Count: 2, Latest: "enable-production-web-659fdf7bc8-mbkr7"}},
+			{App: "enableio/production", Service: "enableio", Env: "production", LastDataAt: &old,
+				SentBy: "packrat-rails 0.4.3", Hosts: &query.HostCount{Count: 1, Latest: "2026-JAS-MBP-M5-Max.local"}},
+			{App: "shop/unset", Service: "shop", Env: "unset"},
+		}, want: "APP                  LAST DATA    REPOSITORY         SENT BY              HOSTS\n" +
+			"enable/production    now          aluminumio/enable  packrat-rails 0.4.3  2  enable-production-web-659fd…\n" +
+			"enableio/production  3 hours ago  none*              packrat-rails 0.4.3  1  2026-JAS-MBP-M5-Max.local\n" +
+			"shop/unset           none         none               -                    -\n\n" +
+			"* Packrat can't verify pull requests for enableio/production.\n  Set up its GitHub integration by running packrat setup --app enableio in its repository.\n"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

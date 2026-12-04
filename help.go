@@ -45,8 +45,28 @@ func commands() map[string]command {
 				"its most recent data and its GitHub repository. An app is a service name and an environment.\n" +
 				"A production app marked none* has no repository, so Packrat can't verify its pull requests: run\n" +
 				"packrat setup --app <service> in its repository to connect it. If you don't recognize an app,\n" +
-				"it's usually one of yours reporting under a different service name or environment.",
+				"it's usually one of yours reporting under a different service name or environment.\n\n" +
+				"SENT BY is the library that sent the app's latest data, such as packrat-rails 0.6.3. HOSTS is how\n" +
+				"many hosts sent data in the app's last day, and the latest of them: a laptop's name there means\n" +
+				"the app came from a command run on that laptop. packrat status --app lists each host, and the\n" +
+				"settings packrat-rails started with there.\n\n" +
+				"packrat apps delete deletes an app you don't need.",
 			examples: []string{"packrat apps"},
+		},
+		"apps delete": {
+			summary: "delete an app and everything Packrat keeps for it",
+			usage:   "packrat apps delete SERVICE/ENV [--yes] [--force]\n  $ packrat apps delete SERVICE --all-envs [--yes] [--force]",
+			args:    [][2]string{{"SERVICE/ENV", "the app to delete, as packrat apps lists it; with --all-envs, a service"}},
+			flags: [][2]string{{"--all-envs", "delete every environment of the service"},
+				{"-y, --yes", "delete without asking you to type the name"},
+				{"--force", "delete an app that sent data in the last hour"},
+				{"--json", "output the API response as JSON"}},
+			description: "Deletes the app's data, its files, its issues and its checks. You can't undo it. Anyone who can\n" +
+				"see the app can delete it.\n\n" +
+				"An app that still sends data comes back with its next request, so stop what sends it first.\n" +
+				"Packrat refuses to delete an app that sent data in the last hour unless you pass --force.\n\n" +
+				"It asks you to type the name back. With nobody at a terminal, pass --yes.",
+			examples: []string{"packrat apps delete shop/staging", "packrat apps delete shop --all-envs --yes"},
 		},
 		"auth status": {
 			summary: "show the key that commands use, and the orgs it opens",
