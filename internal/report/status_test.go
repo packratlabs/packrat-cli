@@ -79,6 +79,11 @@ func TestApps(t *testing.T) {
 			{App: "shop/production", Service: "shop", Repository: "acme/shop", LastDataAt: &recent},
 		}, want: "APP                  LAST DATA    REPOSITORY\nhiragana/production  now          none\nhiragana/staging     3 hours ago  none\nshop/production      now          acme/shop\n\n" +
 			"hiragana has no repository, so Packrat verifies none of its pull requests.\nIn its repository, run: packrat setup --app hiragana\n"},
+		{name: "a service connected in one environment, and Claude Code's telemetry, are not named", apps: []query.App{
+			{App: "claude-code/development", Service: "claude-code", LastDataAt: &recent},
+			{App: "shop/production", Service: "shop", Repository: "acme/shop", LastDataAt: &recent},
+			{App: "shop/unset", Service: "shop", LastDataAt: &old},
+		}, want: "APP                      LAST DATA    REPOSITORY\nclaude-code/development  now          none\nshop/production          now          acme/shop\nshop/unset               3 hours ago  none\n"},
 		{name: "several services with no repository", apps: []query.App{
 			{App: "hiragana/staging", Service: "hiragana", LastDataAt: &recent},
 			{App: "shop/production", Service: "shop", LastDataAt: &recent},

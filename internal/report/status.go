@@ -63,12 +63,20 @@ func Apps(w io.Writer, apps query.Apps) error {
 		}
 	}
 	row("APP", "ORG", "ORG ID", "LAST DATA", "REPOSITORY")
+	// setup --app connects every environment of a service, so a service with one connected is not named.
+	connected := map[[2]string]bool{}
+	for _, app := range apps.Apps {
+		if app.Repository != "" {
+			connected[[2]string{app.Org, serviceOf(app)}] = true
+		}
+	}
 	var unconnected []string
 	for i, app := range apps.Apps {
 		repository := app.Repository
 		if repository == "" {
 			repository = "none"
-			if service := serviceOf(app); !slices.Contains(unconnected, service) {
+			service := serviceOf(app)
+			if service != claudeCode && !connected[[2]string{app.Org, service}] && !slices.Contains(unconnected, service) {
 				unconnected = append(unconnected, service)
 			}
 		}
@@ -83,6 +91,9 @@ func Apps(w io.Writer, apps query.Apps) error {
 	}
 	return put(w, b.String())
 }
+
+// claudeCode is the service of Claude Code's own telemetry, which has no repository to connect.
+const claudeCode = "claude-code"
 
 func serviceOf(app query.App) string {
 	if app.Service != "" {
