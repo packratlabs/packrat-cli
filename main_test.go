@@ -127,7 +127,7 @@ func TestJSONEmptyHasNoNullLists(t *testing.T) {
 
 const statusKey = "packrat_api_canary"
 
-const oneApp = `{"now":"2026-10-13T15:00:00Z","apps":[{"app":"shop/production","last_data_at":"2026-10-13T14:59:50Z"}]}`
+const oneApp = `{"now":"2026-10-13T15:00:00Z","apps":[{"app":"shop/production","repository":"acme/shop","last_data_at":"2026-10-13T14:59:50Z"}]}`
 
 // answers is a fake of query.packrat.sh that gives the next body of its list on each request to
 // /status, and of apps on each request to /apps, and stays on the last one of each.
@@ -193,7 +193,7 @@ func TestStatusAndApps(t *testing.T) {
 		sleeps int
 		apps   []string
 	}{
-		{name: "apps", args: []string{"apps"}, key: statusKey, code: 0, stdout: "APP              LAST DATA\nshop/production  now\n"},
+		{name: "apps", args: []string{"apps"}, key: statusKey, code: 0, stdout: "APP              LAST DATA  REPOSITORY\nshop/production  now        acme/shop\n"},
 		{name: "apps as JSON", args: []string{"apps", "--json"}, key: statusKey, code: 0, stdout: `"app": "shop/production"`},
 		{name: "apps takes no argument", args: []string{"apps", "shop"}, key: statusKey, code: 2, stderr: "takes no argument"},
 		{name: "status", args: []string{"status", "--app", "shop/production"}, key: statusKey, bodies: []string{fresh}, code: 0, stdout: "1 of 2 signals is connected.", asked: 1},

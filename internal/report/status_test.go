@@ -65,14 +65,25 @@ func TestApps(t *testing.T) {
 	}{
 		{name: "none", apps: []query.App{}, want: report.NoApps + "\n"},
 		{name: "aligned, and one with no data", apps: []query.App{
-			{App: "shop/production", LastDataAt: &recent},
-			{App: "shop/dev", LastDataAt: &old},
-			{App: "rails/production"},
-		}, want: "APP               LAST DATA\nshop/production   now\nshop/dev          3 hours ago\nrails/production  none\n"},
+			{App: "shop/production", Repository: "acme/shop", LastDataAt: &recent},
+			{App: "shop/dev", Repository: "acme/shop", LastDataAt: &old},
+			{App: "rails/production", Repository: "acme/rails"},
+		}, want: "APP               LAST DATA    REPOSITORY\nshop/production   now          acme/shop\nshop/dev          3 hours ago  acme/shop\nrails/production  none         acme/rails\n"},
 		{name: "two orgs that share a name are told apart by id", apps: []query.App{
-			{App: "shop/production", Org: "org_aaaa1111bbbb", OrgName: "acme", LastDataAt: &recent},
-			{App: "blog/production", Org: "org_cccc2222dddd", OrgName: "acme", LastDataAt: &old},
-		}, want: "APP              ORG   ORG ID            LAST DATA\nshop/production  acme  org_aaaa1111bbbb  now\nblog/production  acme  org_cccc2222dddd  3 hours ago\n"},
+			{App: "shop/production", Org: "org_aaaa1111bbbb", OrgName: "acme", Repository: "acme/shop", LastDataAt: &recent},
+			{App: "blog/production", Org: "org_cccc2222dddd", OrgName: "acme", Repository: "acme/blog", LastDataAt: &old},
+		}, want: "APP              ORG   ORG ID            LAST DATA    REPOSITORY\nshop/production  acme  org_aaaa1111bbbb  now          acme/shop\nblog/production  acme  org_cccc2222dddd  3 hours ago  acme/blog\n"},
+		{name: "a service with no repository is named once, with its command", apps: []query.App{
+			{App: "hiragana/production", Service: "hiragana", LastDataAt: &recent},
+			{App: "hiragana/staging", Service: "hiragana", LastDataAt: &old},
+			{App: "shop/production", Service: "shop", Repository: "acme/shop", LastDataAt: &recent},
+		}, want: "APP                  LAST DATA    REPOSITORY\nhiragana/production  now          none\nhiragana/staging     3 hours ago  none\nshop/production      now          acme/shop\n\n" +
+			"hiragana has no repository, so Packrat verifies none of its pull requests.\nIn its repository, run: packrat setup --app hiragana\n"},
+		{name: "several services with no repository", apps: []query.App{
+			{App: "hiragana/staging", Service: "hiragana", LastDataAt: &recent},
+			{App: "shop/production", Service: "shop", LastDataAt: &recent},
+		}, want: "APP               LAST DATA  REPOSITORY\nhiragana/staging  now        none\nshop/production   now        none\n\n" +
+			"hiragana, shop have no repository, so Packrat verifies none of their pull requests.\nIn each one's repository, run: packrat setup --app <service>\n"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

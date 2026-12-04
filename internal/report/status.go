@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,36 +35,61 @@ var signalLabels = map[string]string{
 	browser: "Browser events",
 }
 
-// Apps writes one line for each app the key opens.
+// Apps writes one line for each app the key opens, and says how to connect the services that have no repository.
 func Apps(w io.Writer, apps query.Apps) error {
 	if len(apps.Apps) == 0 {
 		return put(w, NoApps+"\n")
 	}
-	width, orgWidth, idWidth, orgs := len("APP"), len("ORG"), len("ORG ID"), map[string]bool{}
-	for _, app := range apps.Apps {
+	width, orgWidth, idWidth, lastWidth, orgs := len("APP"), len("ORG"), len("ORG ID"), len("LAST DATA"), map[string]bool{}
+	lasts := make([]string, len(apps.Apps))
+	for i, app := range apps.Apps {
 		width = max(width, len(app.App))
 		orgWidth = max(orgWidth, len(app.OrgName))
 		idWidth = max(idWidth, len(app.Org))
 		orgs[app.Org] = true
+		lasts[i] = "none"
+		if app.LastDataAt != nil {
+			lasts[i] = Ago(apps.Now.Sub(*app.LastDataAt))
+		}
+		lastWidth = max(lastWidth, len(lasts[i]))
 	}
 	var b strings.Builder
 	// With more than one org a command needs --org, which takes the id: two orgs can share a name.
-	row := func(name, org, id, last string) {
+	row := func(name, org, id, last, repository string) {
 		if len(orgs) > 1 {
-			fmt.Fprintf(&b, "%-*s  %-*s  %-*s  %s\n", width, name, orgWidth, org, idWidth, id, last)
+			fmt.Fprintf(&b, "%-*s  %-*s  %-*s  %-*s  %s\n", width, name, orgWidth, org, idWidth, id, lastWidth, last, repository)
 		} else {
-			fmt.Fprintf(&b, "%-*s  %s\n", width, name, last)
+			fmt.Fprintf(&b, "%-*s  %-*s  %s\n", width, name, lastWidth, last, repository)
 		}
 	}
-	row("APP", "ORG", "ORG ID", "LAST DATA")
-	for _, app := range apps.Apps {
-		last := "none"
-		if app.LastDataAt != nil {
-			last = Ago(apps.Now.Sub(*app.LastDataAt))
+	row("APP", "ORG", "ORG ID", "LAST DATA", "REPOSITORY")
+	var unconnected []string
+	for i, app := range apps.Apps {
+		repository := app.Repository
+		if repository == "" {
+			repository = "none"
+			if service := serviceOf(app); !slices.Contains(unconnected, service) {
+				unconnected = append(unconnected, service)
+			}
 		}
-		row(app.App, app.OrgName, app.Org, last)
+		row(app.App, app.OrgName, app.Org, lasts[i], repository)
+	}
+	switch len(unconnected) {
+	case 0:
+	case 1:
+		fmt.Fprintf(&b, "\n%s has no repository, so Packrat verifies none of its pull requests.\nIn its repository, run: packrat setup --app %s\n", unconnected[0], unconnected[0])
+	default:
+		fmt.Fprintf(&b, "\n%s have no repository, so Packrat verifies none of their pull requests.\nIn each one's repository, run: packrat setup --app <service>\n", strings.Join(unconnected, ", "))
 	}
 	return put(w, b.String())
+}
+
+func serviceOf(app query.App) string {
+	if app.Service != "" {
+		return app.Service
+	}
+	service, _, _ := strings.Cut(app.App, "/")
+	return service
 }
 
 // Status writes each signal of one app, with a line for each source that sends it.

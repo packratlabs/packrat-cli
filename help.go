@@ -42,8 +42,10 @@ func commands() map[string]command {
 			usage:   "packrat apps [--json]",
 			flags:   [][2]string{{"--json", "output the API response as JSON"}},
 			description: "Lists each app that has sent data to Packrat, in every org you belong to, with the time of\n" +
-				"its most recent data. An app is a service name and an environment. If you don't recognize an\n" +
-				"app, it's usually one of yours reporting under a different service name or environment.",
+				"its most recent data and its GitHub repository. An app is a service name and an environment.\n" +
+				"Packrat verifies no pull request of an app with no repository: run packrat setup --app <service>\n" +
+				"in its repository to connect it. If you don't recognize an app, it's usually one of yours\n" +
+				"reporting under a different service name or environment.",
 			examples: []string{"packrat apps"},
 		},
 		"auth status": {
