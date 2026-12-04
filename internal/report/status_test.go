@@ -73,22 +73,23 @@ func TestApps(t *testing.T) {
 			{App: "shop/production", Org: "org_aaaa1111bbbb", OrgName: "acme", Repository: "acme/shop", LastDataAt: &recent},
 			{App: "blog/production", Org: "org_cccc2222dddd", OrgName: "acme", Repository: "acme/blog", LastDataAt: &old},
 		}, want: "APP              ORG   ORG ID            LAST DATA    REPOSITORY\nshop/production  acme  org_aaaa1111bbbb  now          acme/shop\nblog/production  acme  org_cccc2222dddd  3 hours ago  acme/blog\n"},
-		{name: "a service with no repository is named once, with its command", apps: []query.App{
-			{App: "hiragana/production", Service: "hiragana", LastDataAt: &recent},
-			{App: "hiragana/staging", Service: "hiragana", LastDataAt: &old},
-			{App: "shop/production", Service: "shop", Repository: "acme/shop", LastDataAt: &recent},
-		}, want: "APP                  LAST DATA    REPOSITORY\nhiragana/production  now          none\nhiragana/staging     3 hours ago  none\nshop/production      now          acme/shop\n\n" +
-			"hiragana has no repository, so Packrat verifies none of its pull requests.\nIn its repository, run: packrat setup --app hiragana\n"},
-		{name: "a service connected in one environment, and Claude Code's telemetry, are not named", apps: []query.App{
-			{App: "claude-code/development", Service: "claude-code", LastDataAt: &recent},
-			{App: "shop/production", Service: "shop", Repository: "acme/shop", LastDataAt: &recent},
-			{App: "shop/unset", Service: "shop", LastDataAt: &old},
-		}, want: "APP                      LAST DATA    REPOSITORY\nclaude-code/development  now          none\nshop/production          now          acme/shop\nshop/unset               3 hours ago  none\n"},
-		{name: "several services with no repository", apps: []query.App{
-			{App: "hiragana/staging", Service: "hiragana", LastDataAt: &recent},
-			{App: "shop/production", Service: "shop", LastDataAt: &recent},
-		}, want: "APP               LAST DATA  REPOSITORY\nhiragana/staging  now        none\nshop/production   now        none\n\n" +
-			"hiragana, shop have no repository, so Packrat verifies none of their pull requests.\nIn each one's repository, run: packrat setup --app <service>\n"},
+		{name: "a production app with no repository is marked, with its command", apps: []query.App{
+			{App: "hiragana/production", Service: "hiragana", Env: "production", LastDataAt: &recent},
+			{App: "hiragana/staging", Service: "hiragana", Env: "staging", LastDataAt: &old},
+			{App: "shop/production", Service: "shop", Env: "production", Repository: "acme/shop", LastDataAt: &recent},
+		}, want: "APP                  LAST DATA    REPOSITORY\nhiragana/production  now          none*\nhiragana/staging     3 hours ago  none\nshop/production      now          acme/shop\n\n" +
+			"* Packrat can't verify pull requests for hiragana/production.\n  Set up its GitHub integration by running packrat setup --app hiragana in its repository.\n"},
+		{name: "several production apps with no repository", apps: []query.App{
+			{App: "hiragana/production", Service: "hiragana", Env: "production", LastDataAt: &recent},
+			{App: "shop/production", Service: "shop", Env: "production", LastDataAt: &recent},
+		}, want: "APP                  LAST DATA  REPOSITORY\nhiragana/production  now        none*\nshop/production      now        none*\n\n" +
+			"* Packrat can't verify pull requests for hiragana/production, shop/production.\n  Set up their GitHub integration by running packrat setup --app <service> in each app's repository.\n"},
+		{name: "no mark for another environment, a service connected elsewhere, or Claude Code's telemetry", apps: []query.App{
+			{App: "claude-code/production", Service: "claude-code", Env: "production", LastDataAt: &recent},
+			{App: "hiragana/staging", Service: "hiragana", Env: "staging", LastDataAt: &recent},
+			{App: "shop/production", Service: "shop", Env: "production", Repository: "acme/shop", LastDataAt: &recent},
+			{App: "shop/unset", Service: "shop", Env: "unset", LastDataAt: &old},
+		}, want: "APP                     LAST DATA    REPOSITORY\nclaude-code/production  now          none\nhiragana/staging        now          none\nshop/production         now          acme/shop\nshop/unset              3 hours ago  none\n"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -70,30 +69,45 @@ func Apps(w io.Writer, apps query.Apps) error {
 			connected[[2]string{app.Org, serviceOf(app)}] = true
 		}
 	}
-	var unconnected []string
+	// Packrat verifies a pull request in production, so only a production app is marked.
+	var unverified []query.App
 	for i, app := range apps.Apps {
 		repository := app.Repository
 		if repository == "" {
 			repository = "none"
-			service := serviceOf(app)
-			if service != claudeCode && !connected[[2]string{app.Org, service}] && !slices.Contains(unconnected, service) {
-				unconnected = append(unconnected, service)
+			if service := serviceOf(app); service != claudeCode && envOf(app) == "production" && !connected[[2]string{app.Org, service}] {
+				repository = "none*"
+				unverified = append(unverified, app)
 			}
 		}
 		row(app.App, app.OrgName, app.Org, lasts[i], repository)
 	}
-	switch len(unconnected) {
+	switch len(unverified) {
 	case 0:
 	case 1:
-		fmt.Fprintf(&b, "\n%s has no repository, so Packrat verifies none of its pull requests.\nIn its repository, run: packrat setup --app %s\n", unconnected[0], unconnected[0])
+		fmt.Fprintf(&b, "\n* Packrat can't verify pull requests for %s.\n  Set up its GitHub integration by running packrat setup --app %s in its repository.\n",
+			unverified[0].App, serviceOf(unverified[0]))
 	default:
-		fmt.Fprintf(&b, "\n%s have no repository, so Packrat verifies none of their pull requests.\nIn each one's repository, run: packrat setup --app <service>\n", strings.Join(unconnected, ", "))
+		names := make([]string, len(unverified))
+		for i, app := range unverified {
+			names[i] = app.App
+		}
+		fmt.Fprintf(&b, "\n* Packrat can't verify pull requests for %s.\n  Set up their GitHub integration by running packrat setup --app <service> in each app's repository.\n",
+			strings.Join(names, ", "))
 	}
 	return put(w, b.String())
 }
 
 // claudeCode is the service of Claude Code's own telemetry, which has no repository to connect.
 const claudeCode = "claude-code"
+
+func envOf(app query.App) string {
+	if app.Env != "" {
+		return app.Env
+	}
+	_, env, _ := strings.Cut(app.App, "/")
+	return env
+}
 
 func serviceOf(app query.App) string {
 	if app.Service != "" {
