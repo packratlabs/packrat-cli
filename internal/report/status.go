@@ -52,16 +52,30 @@ func Apps(w io.Writer, apps query.Apps) error {
 		}
 		lastWidth = max(lastWidth, len(lasts[i]))
 	}
+	// An API older than SENT BY and HOSTS gives neither, and the table keeps its old shape.
+	described, repoWidth, sentWidth := false, len("REPOSITORY"), len("SENT BY")
+	for _, app := range apps.Apps {
+		described = described || app.SentBy != "" || app.Hosts != nil
+		repoWidth = max(repoWidth, len(repositoryOf(app)))
+		sentWidth = max(sentWidth, len(app.SentBy))
+	}
 	var b strings.Builder
 	// With more than one org a command needs --org, which takes the id: two orgs can share a name.
-	row := func(name, org, id, last, repository string) {
+	row := func(name, org, id, last, repository, sentBy, hosts string) {
+		var line string
 		if len(orgs) > 1 {
-			fmt.Fprintf(&b, "%-*s  %-*s  %-*s  %-*s  %s\n", width, name, orgWidth, org, idWidth, id, lastWidth, last, repository)
+			line = fmt.Sprintf("%-*s  %-*s  %-*s  %-*s  ", width, name, orgWidth, org, idWidth, id, lastWidth, last)
 		} else {
-			fmt.Fprintf(&b, "%-*s  %-*s  %s\n", width, name, lastWidth, last, repository)
+			line = fmt.Sprintf("%-*s  %-*s  ", width, name, lastWidth, last)
 		}
+		if described {
+			line += fmt.Sprintf("%-*s  %-*s  %s", repoWidth, repository, sentWidth, sentBy, hosts)
+		} else {
+			line += repository
+		}
+		b.WriteString(strings.TrimRight(line, " ") + "\n")
 	}
-	row("APP", "ORG", "ORG ID", "LAST DATA", "REPOSITORY")
+	row("APP", "ORG", "ORG ID", "LAST DATA", "REPOSITORY", "SENT BY", "HOSTS")
 	// setup --app connects every environment of a service, so a service with one connected is not named.
 	connected := map[[2]string]bool{}
 	for _, app := range apps.Apps {
@@ -80,7 +94,11 @@ func Apps(w io.Writer, apps query.Apps) error {
 				unverified = append(unverified, app)
 			}
 		}
-		row(app.App, app.OrgName, app.Org, lasts[i], repository)
+		sentBy := app.SentBy
+		if sentBy == "" {
+			sentBy = "-"
+		}
+		row(app.App, app.OrgName, app.Org, lasts[i], repository, sentBy, hostsOf(app))
 	}
 	switch len(unverified) {
 	case 0:
@@ -96,6 +114,29 @@ func Apps(w io.Writer, apps query.Apps) error {
 			strings.Join(names, ", "))
 	}
 	return put(w, b.String())
+}
+
+// hostWidth is the most of a host's name the apps table prints: a pod's name runs past 40 characters.
+const hostWidth = 28
+
+// repositoryOf is as wide as the column needs: an app with none may be marked none*.
+func repositoryOf(app query.App) string {
+	if app.Repository == "" {
+		return "none*"
+	}
+	return app.Repository
+}
+
+// hostsOf reads "2  enable-production-web-…": how many hosts sent data in the app's last day, and the latest.
+func hostsOf(app query.App) string {
+	if app.Hosts == nil || app.Hosts.Count == 0 {
+		return "-"
+	}
+	latest := []rune(app.Hosts.Latest)
+	if len(latest) > hostWidth {
+		latest = append(latest[:hostWidth-1], '…')
+	}
+	return strings.TrimRight(fmt.Sprintf("%d  %s", app.Hosts.Count, string(latest)), " ")
 }
 
 // claudeCode is the service of Claude Code's own telemetry, which has no repository to connect.
@@ -157,6 +198,82 @@ func Status(w io.Writer, s query.Status) error {
 		b.WriteString("\n" + FirstSource + "\n")
 	}
 	b.WriteString("\n" + statusSummary(s, connected) + "\n")
+	writeHosts(&b, s)
+	return put(w, b.String())
+}
+
+// writeHosts lists the hosts that sent the app data, and under the latest one that sent a boot line, each
+// setting the library settled on and where its value came from.
+func writeHosts(b *strings.Builder, s query.Status) {
+	if len(s.HostList) == 0 {
+		return
+	}
+	nameCol, sentWidth, commandWidth := len("HOST"), len("SENT BY"), len("COMMAND")
+	for _, host := range s.HostList {
+		nameCol = max(nameCol, len(host.Host))
+		sentWidth = max(sentWidth, len(orDash(host.SentBy)))
+		commandWidth = max(commandWidth, len(orDash(host.Command)))
+	}
+	b.WriteString("\n  Hosts\n")
+	fmt.Fprintf(b, "  %-*s  %-*s  %-*s  %s\n", nameCol, "HOST", sentWidth, "SENT BY", commandWidth, "COMMAND", "LAST DATA")
+	var booted *query.Host
+	for i, host := range s.HostList {
+		last := "none"
+		if host.LastSeenAt != nil {
+			last = Ago(s.Now.Sub(*host.LastSeenAt))
+		}
+		fmt.Fprintf(b, "  %-*s  %-*s  %-*s  %s\n", nameCol, host.Host, sentWidth, orDash(host.SentBy), commandWidth, orDash(host.Command), last)
+		if booted == nil && host.Boot != nil && len(host.Boot.Settings) > 0 {
+			booted = &s.HostList[i]
+		}
+	}
+	if booted == nil {
+		return
+	}
+	var about []string
+	if booted.Boot.Command != "" {
+		about = append(about, booted.Boot.Command)
+	}
+	if booted.Boot.At != nil {
+		about = append(about, Ago(s.Now.Sub(*booted.Boot.At)))
+	}
+	heading := "Settings at boot on " + booted.Host
+	if len(about) > 0 {
+		heading += " (" + strings.Join(about, ", ") + ")"
+	}
+	b.WriteString("\n  " + heading + "\n")
+	nameWidth, valueWidth := 0, 0
+	for _, setting := range booted.Boot.Settings {
+		nameWidth = max(nameWidth, len(setting.Name))
+		valueWidth = max(valueWidth, len(orDash(setting.Value)))
+	}
+	for _, setting := range booted.Boot.Settings {
+		line := fmt.Sprintf("  %-*s  %-*s", nameWidth, setting.Name, valueWidth, orDash(setting.Value))
+		if setting.Source != "" {
+			line += "  (" + setting.Source + ")"
+		}
+		b.WriteString(strings.TrimRight(line, " ") + "\n")
+	}
+}
+
+func orDash(text string) string {
+	if text == "" {
+		return "-"
+	}
+	return text
+}
+
+// DeletingJSON writes the answer of the API as it was read.
+func DeletingJSON(w io.Writer, deleting query.Deleting) error {
+	return putJSON(w, deleting)
+}
+
+// Deleting writes one line for each app Packrat is deleting.
+func Deleting(w io.Writer, deleting query.Deleting) error {
+	var b strings.Builder
+	for _, app := range deleting.Deleting {
+		fmt.Fprintf(&b, "Deleting %s. Its data and files are gone in about a minute.\n", app)
+	}
 	return put(w, b.String())
 }
 

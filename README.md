@@ -396,16 +396,38 @@ line. For the tables and macros you can query, see the [API reference](https://p
 
 ```
 $ packrat apps
-APP               LAST DATA    REPOSITORY
-shop/production   now          acme/shop
-shop/development  3 hours ago  acme/shop
+APP                  LAST DATA     REPOSITORY  SENT BY              HOSTS
+shop/production      now           acme/shop   packrat-rails 0.7.0  3  shop-web-659fdf7bc8-mbkr7
+shop/development     3 hours ago   acme/shop   packrat-rails 0.7.0  1  danas-macbook.local
+shopapp/production   22 hours ago  none*       packrat-rails 0.7.0  1  danas-macbook.local
 ```
+
+SENT BY is the library that sent the app's latest data. HOSTS is how many hosts sent data in the app's
+last day, and the latest of them. A laptop's name in HOSTS means the app came from a command run on that
+laptop, such as `RAILS_ENV=production bin/rails assets:precompile` before packrat-rails 0.4.4.
 
 A production app marked `none*` sends data, but Packrat can't verify its pull requests until you run
 `packrat setup --app <service>` in its repository.
 
 If you don't recognize an app, it's usually one of yours reporting under a different name, such as
 an unset service name or an unexpected environment.
+
+### apps delete
+
+`packrat apps delete` deletes an app you don't need: its data, its files, its issues and its checks.
+You can't undo it, and anyone who can see the app can delete it.
+
+```
+$ packrat apps delete shopapp/production
+This deletes shopapp/production: its data, files, issues and checks. You can't undo it.
+Type shopapp/production to confirm: shopapp/production
+Deleting shopapp/production. Its data and files are gone in about a minute.
+```
+
+- `--all-envs` deletes every environment of a service: `packrat apps delete shopapp --all-envs`.
+- `--yes` skips the question. With nobody at a terminal, such as a coding agent, you must pass it.
+- An app that still sends data comes back with its next request, so stop what sends it first. Packrat
+  refuses to delete an app that sent data in the last hour unless you pass `--force`.
 
 ### status
 
@@ -429,6 +451,14 @@ packrat status  colorbook/production
   To use a different source, ask us to switch it.
 
 3 of 3 signals are connected.
+
+  Hosts
+  HOST                       SENT BY              COMMAND  LAST DATA
+  colorbook-web-6d9f8-x2k4p  packrat-rails 0.7.0  puma     now
+
+  Settings at boot on colorbook-web-6d9f8-x2k4p (puma, 3 hours ago)
+  service.name  colorbook   (OTEL_SERVICE_NAME)
+  environment   production  (RAILS_ENV)
 ```
 
 - `--app` names the app, as `SERVICE/ENV` from `packrat apps`. Without it, `status` shows every app
@@ -447,6 +477,9 @@ packrat status  colorbook/production
   the wait at once. Without `--app`, it waits for any app to send data, including one Packrat hasn't
   seen before, and then shows that app. After the first
   data arrives, it waits up to 15 more seconds for traces and logs to both report.
+- **Hosts** lists each host that sent the app data, most recent first. With packrat-rails 0.7.0 or later,
+  the settings the gem started with on the latest host follow, each with where its value came from:
+  read them when an app reports under a name or an environment you didn't expect.
 - `--json` outputs the API response, described in the [API reference](https://packrat.sh/docs/api#get-status).
   Without `--app`, a key that opens several apps outputs a JSON array with one response for each app.
 

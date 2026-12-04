@@ -58,6 +58,16 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 			answer(400, `{"type":"error","message":"no app is connected to acme/blog on GitHub.","watched":false}`)
 		case r.URL.Path == "/cli/whoami":
 			answer(200, `{"key":"key_1","name":"CLI: laptop","source":"cli","email":"dana@example.com","orgs":[{"org":"org_a","name":"Acme"},{"org":"org_b","name":"Bolt"}]}`)
+		case r.URL.Path == "/apps" && r.Method == http.MethodDelete && r.URL.Query().Get("app") == "gone/production":
+			answer(404, `{"type":"error","message":"There is no app gone/production in Acme. Run packrat apps to list them."}`)
+		case r.URL.Path == "/apps" && r.Method == http.MethodDelete && r.URL.Query().Get("force") == "" && r.URL.Query().Get("app") == "shop/production":
+			answer(409, `{"type":"error","message":"shop/production sent data 2 minutes ago, so its next request would create it again. Stop what sends it, or pass --force."}`)
+		case r.URL.Path == "/apps" && r.Method == http.MethodDelete && r.URL.Query().Get("all_envs") == "true":
+			answer(202, `{"deleting":["enableio/development","enableio/production"]}`)
+		case r.URL.Path == "/apps" && r.Method == http.MethodDelete && r.URL.Query().Get("app") == "shop/production":
+			answer(202, `{"deleting":["shop/production"]}`)
+		case r.URL.Path == "/apps" && r.Method == http.MethodDelete:
+			answer(202, `{"deleting":["shop/staging"]}`)
 		case r.URL.Path == "/apps":
 			answer(200, `{"now":"2026-10-20T21:00:00Z","apps":[{"app":"shop/production","service":"shop","env":"production","org":"org_a","org_name":"Acme","repository":"acme/shop","first_seen_at":"2026-10-01T00:00:00Z"},{"app":"blog/production","service":"blog","env":"production","org":"org_b","org_name":"Bolt","repository":"bolt/blog","first_seen_at":"2026-10-01T00:00:00Z"}]}`)
 		case r.URL.Path == "/issues/SHOP-3/resolve" && r.Method == http.MethodPatch:
@@ -159,18 +169,19 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 
 func TestCommandsThatAskPackrat(t *testing.T) {
 	tests := []struct {
-		name    string
-		args    []string
-		key     string
-		login   bool
-		stdin   string
-		origin  string
-		org     string
-		code    int
-		stdout  string
-		stderr  string
-		request string
-		none    bool
+		name     string
+		args     []string
+		key      string
+		login    bool
+		stdin    string
+		terminal bool
+		origin   string
+		org      string
+		code     int
+		stdout   string
+		stderr   string
+		request  string
+		none     bool
 	}{
 		{name: "login waits for the browser and keeps the key", args: []string{"login", "--no-browser"}, code: 0, stdout: "Signed in as dana@example.com, in every org you belong to.", request: "POST /cli/token device_code=dev"},
 		{name: "login with a browser says what to check", args: []string{"login"}, code: 0, stdout: "Confirm that the page shows the code BCDF-GHJK"},
@@ -182,6 +193,19 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "--org needs a value", args: []string{"sql", "--org"}, login: true, code: 2, stderr: "--org needs an org's public id", none: true},
 		{name: "auth status says when PACKRAT_API_KEY is used", args: []string{"auth", "status"}, key: statusKey, login: true, code: 0, stdout: "from PACKRAT_API_KEY"},
 		{name: "logout revokes the key", args: []string{"logout"}, login: true, code: 0, stdout: "Signed out dana@example.com.", request: "DELETE /cli/token"},
+		{name: "delete an app after typing its name", args: []string{"apps", "delete", "shop/staging"}, login: true, terminal: true, stdin: "shop/staging\n", code: 0,
+			stdout: "Type shop/staging to confirm: Deleting shop/staging. Its data and files are gone in about a minute.\n", request: "DELETE /apps?app=shop%2Fstaging"},
+		{name: "delete every environment of a service", args: []string{"apps", "delete", "enableio", "--all-envs", "--yes"}, login: true, code: 0,
+			stdout: "Deleting enableio/development. Its data and files are gone in about a minute.\nDeleting enableio/production.", request: "DELETE /apps?all_envs=true&app=enableio"},
+		{name: "delete with --force", args: []string{"apps", "delete", "shop/production", "-y", "--force"}, login: true, code: 0, stdout: "Deleting shop/production.", request: "DELETE /apps?app=shop%2Fproduction&force=true"},
+		{name: "delete as JSON", args: []string{"apps", "delete", "shop/staging", "--yes", "--json"}, login: true, code: 0, stdout: `"deleting": [`},
+		{name: "delete goes to the org of --org", args: []string{"--org", "org_b", "apps", "delete", "shop/staging", "--yes"}, login: true, code: 0, request: "DELETE /apps?app=shop%2Fstaging&org=org_b"},
+		{name: "delete an app that just sent data", args: []string{"apps", "delete", "shop/production", "--yes"}, login: true, code: 1, stderr: "packrat apps delete: shop/production sent data 2 minutes ago, so its next request would create it again. Stop what sends it, or pass --force.\n"},
+		{name: "delete an app that is not there", args: []string{"apps", "delete", "gone/production", "--yes"}, login: true, code: 1, stderr: "packrat apps delete: There is no app gone/production in Acme."},
+		{name: "delete with nobody at a terminal needs --yes", args: []string{"apps", "delete", "shop/staging"}, login: true, code: 2, stderr: "pass --yes", none: true},
+		{name: "delete a name typed wrong deletes nothing", args: []string{"apps", "delete", "shop/staging"}, login: true, terminal: true, stdin: "shop\n", code: 1, stderr: "doesn't match", none: true},
+		{name: "delete needs an environment", args: []string{"apps", "delete", "shop", "--yes"}, login: true, code: 2, stderr: "or a service with --all-envs", none: true},
+		{name: "delete --all-envs takes a service", args: []string{"apps", "delete", "shop/staging", "--all-envs", "--yes"}, login: true, code: 2, stderr: "packrat apps delete shop --all-envs", none: true},
 		{name: "logout with no sign-in", args: []string{"logout"}, code: 0, stdout: "You're not signed in."},
 		{name: "no key", args: []string{"pr", "show", "482"}, code: 2, stderr: "Run packrat login", none: true},
 		{name: "a pull request by URL asks by its repository", args: []string{"pr", "show", "https://github.com/acme/shop/pull/482"}, login: true, code: 0, stdout: "=== #482 Cache the cart total\nshop/production\n\nDeploy    9f2c41e8, live 2026-10-14 16:02 UTC\nVerdict   worked in part\n", request: "GET /pulls/482?repo=acme%2Fshop"},
@@ -297,7 +321,7 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 			browsed := ""
 			w := world{getenv: func(name string) string { return env[name] }, sleep: func(time.Duration) {}, store: store,
 				stdin: strings.NewReader(tc.stdin), http: &http.Client{}, hostname: func() (string, error) { return "laptop", nil },
-				origin: func() string { return tc.origin }, browse: func(address string) error { browsed = address; return nil }}
+				origin: func() string { return tc.origin }, browse: func(address string) error { browsed = address; return nil }, terminal: tc.terminal}
 			args := make([]string, len(tc.args))
 			for i, arg := range tc.args {
 				args[i] = strings.NewReplacer("QUERY", server.URL, "SITE", server.URL).Replace(arg)
