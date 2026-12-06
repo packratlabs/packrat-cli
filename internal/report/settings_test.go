@@ -16,13 +16,13 @@ import (
 func TestSettings(t *testing.T) {
 	tests := []struct {
 		name string
-		set  bool
+		set  string
 		file string
 	}{
-		{name: "issue-alerts-on", file: "issue-alerts-on.txt"},
-		{name: "issue-alerts-off", file: "issue-alerts-off.txt"},
-		{name: "issue-alerts-on", set: true, file: "issue-alerts-on-set.txt"},
-		{name: "issue-alerts-off", set: true, file: "issue-alerts-off-set.txt"},
+		{name: "urgent-on", file: "urgent-on.txt"},
+		{name: "urgent-off", file: "urgent-off.txt"},
+		{name: "urgent-on", set: "urgent", file: "urgent-on-set.txt"},
+		{name: "urgent-off", set: "urgent", file: "urgent-off-set.txt"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.file, func(t *testing.T) {
@@ -35,11 +35,12 @@ func TestSettings(t *testing.T) {
 				t.Fatalf("the fixture is not JSON: %v", err)
 			}
 			var out bytes.Buffer
-			write := report.Settings
-			if tc.set {
-				write = report.SettingsSaved
+			if tc.set != "" {
+				err = report.SettingsSaved(&out, settings, tc.set)
+			} else {
+				err = report.Settings(&out, settings)
 			}
-			if err := write(&out, settings); err != nil {
+			if err != nil {
 				t.Fatalf("writing: %v", err)
 			}
 			golden := filepath.Join("testdata", "settings", tc.file)

@@ -1,0 +1,5 @@
+Mail goes to     you@example.com
+Morning digest   on     a mail on a morning when something new needs you
+Urgent issues    off    a mail the moment an issue cannot wait
+
+Change one with: packrat settings set digest|urgent on|off
