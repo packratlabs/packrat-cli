@@ -78,6 +78,10 @@ type Check struct {
 	Warning string `json:"warning,omitempty"`
 	// New is whether its result arrived since the person whose key asks last opened its pull request.
 	New *bool `json:"new,omitempty"`
+	// An AI-detected issue's check is never edited: Replaces and ReplacedBy link it to the checks before and after it.
+	Issue      string `json:"issue,omitempty"`
+	Replaces   string `json:"replaces,omitempty"`
+	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 
 // Run is one time the analyst verified a check.
@@ -301,6 +305,17 @@ func (c Client) ReadCheck(ctx context.Context, id string) (Check, error) {
 func (c Client) CloseCheck(ctx context.Context, id string) (Check, error) {
 	var check Check
 	body, err := c.send(ctx, "DELETE", "/checks/"+url.PathEscape(id), "", "application/json", nil)
+	if err != nil {
+		return Check{}, err
+	}
+	return check, decode(c.BaseURL, body, &check)
+}
+
+// ReplaceCheck closes an AI-detected issue's check and opens another in its place. fields is JSON holding a reason
+// and the fields that change.
+func (c Client) ReplaceCheck(ctx context.Context, id, fields string) (Check, error) {
+	var check Check
+	body, err := c.send(ctx, "POST", "/checks/"+url.PathEscape(id)+"/replace", "text/plain", "application/json", strings.NewReader(fields))
 	if err != nil {
 		return Check{}, err
 	}

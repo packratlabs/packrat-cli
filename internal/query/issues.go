@@ -118,6 +118,9 @@ type TimelineEntry struct {
 	By          string         `json:"by,omitempty"`
 	Reason      string         `json:"reason,omitempty"`
 	Moves       []TimelineMove `json:"moves,omitempty"`
+	// Check is the check a run was of, or the one a replacement closed; ReplacedBy is the one that took its place.
+	Check      string `json:"check,omitempty"`
+	ReplacedBy string `json:"replaced_by,omitempty"`
 }
 
 // TimelineMove is one move in a run that Packrat made alone: a resolve, or the event that reopened it.

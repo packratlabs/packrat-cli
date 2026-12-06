@@ -205,13 +205,21 @@ func Check(w io.Writer, check query.Check, width int) error {
 	if check.Pull > 0 {
 		head = append(head, fmt.Sprintf("PR #%d", check.Pull))
 	}
+	if check.Issue != "" {
+		head = append(head, check.Issue)
+	}
 	switch {
 	case check.ClosedAt != nil:
 		head = append(head, closedAs(check)+" "+stamp(*check.ClosedAt))
+	case check.Issue != "":
+		head = append(head, "next run "+stamp(check.DueAt))
 	case check.Kind != "":
 		head = append(head, progress(check)+" · window ends "+stamp(check.DueAt))
 	default:
 		head = append(head, "due "+stamp(check.DueAt))
+	}
+	if check.Replaces != "" {
+		head = append(head, "replaces "+check.Replaces)
 	}
 	if check.Title != "" {
 		b.WriteString(cut("=== "+oneLine(check.Title), max(width, 20)) + "\n")
@@ -236,7 +244,11 @@ func Check(w io.Writer, check query.Check, width int) error {
 		b.WriteString("\nSQL\n  " + strings.ReplaceAll(strings.TrimSpace(check.SQL), "\n", "\n  ") + "\n")
 	}
 	if check.Outcome != "" {
-		b.WriteString("\nResult\n" + fold(check.Outcome, width-2, "  "))
+		label := "Result"
+		if check.ReplacedBy != "" {
+			label = "Why it was replaced"
+		}
+		b.WriteString("\n" + label + "\n" + fold(check.Outcome, width-2, "  "))
 	}
 	if len(check.Runs) > 0 {
 		b.WriteString("\n=== Runs, newest first\n")
@@ -258,6 +270,9 @@ const runsShown = 20
 
 // closedAs names how a closed check ended: its result, or "closed" for one closed before it ran.
 func closedAs(check query.Check) string {
+	if check.ReplacedBy != "" {
+		return "replaced by " + check.ReplacedBy
+	}
 	if check.Result != "" {
 		return check.Result
 	}

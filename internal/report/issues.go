@@ -211,6 +211,9 @@ func timeline(id string, entries []query.TimelineEntry, width int) string {
 		if entry.Reason != "" {
 			b.WriteString(fold(entry.Reason, width-16, strings.Repeat(" ", 14)))
 		}
+		if entry.ReplacedBy != "" {
+			b.WriteString(strings.Repeat(" ", 14) + "Details packrat check show " + entry.Check + "\n")
+		}
 	}
 	if older > 0 {
 		fmt.Fprintf(&b, "\nThe %d older %s are their titles alone. packrat issues show %s --json has every one in full.\n", older, plural(older, "update"), id)
