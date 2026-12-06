@@ -572,6 +572,29 @@ func commands() map[string]command {
 			args:     [][2]string{{"ID", "check ID (chk_…)"}},
 			examples: []string{"packrat check close chk_7ha5k2m9x0qv"},
 		},
+		"check replace": {
+			summary: "replace an AI-detected issue's check with another",
+			usage:   "packrat check replace ID --reason TEXT [--sql SQL] [--fail-when EXPR] [--min-seen N] [--lookback 1h|1d] [--title TEXT] [--claim TEXT] [--json]",
+			args:    [][2]string{{"ID", "check ID, from packrat issues show"}},
+			flags: [][2]string{
+				{"--reason=<value>", "why the check is wrong, in one plain sentence (required)"},
+				{"--sql=<value>", "the new SQL, returning one row with a seen column; - reads it from stdin"},
+				{"--fail-when=<value>", "the condition over the row's columns that holds while the problem is happening"},
+				{"--min-seen=<value>", "how large seen must be for a run to count as passing"},
+				{"--lookback=<value>", "1h or 1d: how often it runs, each run reading the time since the one before"},
+				{"--title=<value>", "what is true when the problem is gone"},
+				{"--claim=<value>", "what must be true in production, in one sentence"},
+				{"--json", "output the API response as JSON"},
+			},
+			description: "A check never changes. This closes the issue's check, which keeps its runs, and opens a new one\n" +
+				"in its place, which moves the issue from now on. Each flag you leave out keeps the old check's value.\n" +
+				"Packrat runs the new SQL once before it keeps it. The issue's timeline shows who replaced the check\n" +
+				"and the reason, and Packrat's next summary reads the reason too. Needs your own key (packrat login).",
+			examples: []string{
+				`packrat check replace chk_pvdkdt53hswz --reason "A summary that answers on its last turn finishes" --sql - < check.sql`,
+				`packrat check replace chk_pvdkdt53hswz --reason "Retries are expected" --fail-when "failures > 3"`,
+			},
+		},
 		"check show": {
 			summary:     "show a check's details",
 			usage:       "packrat check show ID [--json]",

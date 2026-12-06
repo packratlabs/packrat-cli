@@ -610,6 +610,14 @@ func runCheck(w world, args []string, stdout, stderr io.Writer) int {
 	pull := fs.Int("pull", 0, "")
 	reportID := fs.String("report", "", "")
 	asJSON := fs.Bool("json", false, "")
+	var change replacement
+	fs.StringVar(&change.Reason, "reason", "", "")
+	fs.StringVar(&change.Title, "title", "", "")
+	fs.StringVar(&change.Claim, "claim", "", "")
+	fs.StringVar(&change.SQL, "sql", "", "")
+	fs.StringVar(&change.FailWhen, "fail-when", "", "")
+	fs.IntVar(&change.MinSeen, "min-seen", 0, "")
+	fs.StringVar(&change.Lookback, "lookback", "", "")
 	words, err := parseInterleaved(fs, args[1:])
 	if err != nil {
 		return say(stderr, fmt.Sprintf("packrat check: %v\n", err), exitUsage)
@@ -651,6 +659,8 @@ func runCheck(w world, args []string, stdout, stderr io.Writer) int {
 			return say(stderr, fmt.Sprintf("packrat check show: %v\n", err), exitFailed)
 		}
 		return exitOK
+	case args[0] == "replace" && len(words) == 1:
+		return replaceCheck(w, client, words[0], change, *asJSON, stdout, stderr)
 	case args[0] == "close" && len(words) == 1:
 		check, err := client.CloseCheck(context.Background(), words[0])
 		if err == nil {
@@ -665,7 +675,47 @@ func runCheck(w world, args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-const checkUsage = "packrat check: specify a command: add, list, show or close. Run packrat help check for details.\n"
+const checkUsage = "packrat check: specify a command: add, list, show, replace or close. Run packrat help check for details.\n"
+
+// replacement is what packrat check replace sends: a reason, and only the fields given, so the rest keep the old check's.
+type replacement struct {
+	Reason   string `json:"reason"`
+	Title    string `json:"title,omitempty"`
+	Claim    string `json:"claim,omitempty"`
+	SQL      string `json:"sql,omitempty"`
+	FailWhen string `json:"fail_when,omitempty"`
+	MinSeen  int    `json:"min_seen,omitempty"`
+	Lookback string `json:"lookback,omitempty"`
+}
+
+func replaceCheck(w world, client query.Client, id string, change replacement, asJSON bool, stdout, stderr io.Writer) int {
+	if strings.TrimSpace(change.Reason) == "" {
+		return say(stderr, "packrat check replace: give --reason: the issue's timeline and Packrat's next summary read it\n", exitUsage)
+	}
+	if change.SQL == "-" {
+		sql, err := io.ReadAll(w.stdin)
+		if err != nil {
+			return say(stderr, fmt.Sprintf("packrat check replace: reading the SQL: %v\n", err), exitFailed)
+		}
+		change.SQL = strings.TrimSpace(string(sql))
+	}
+	fields, err := json.Marshal(change)
+	if err != nil {
+		return say(stderr, fmt.Sprintf("packrat check replace: %v\n", err), exitFailed)
+	}
+	check, err := client.ReplaceCheck(context.Background(), id, string(fields))
+	if err == nil {
+		if asJSON {
+			err = report.CheckJSON(stdout, check)
+		} else {
+			err = report.Check(stdout, check, width(w))
+		}
+	}
+	if err != nil {
+		return say(stderr, fmt.Sprintf("packrat check replace: %v\n", err), exitFailed)
+	}
+	return exitOK
+}
 
 // width is the terminal's, from COLUMNS, which shells set; 100 where nothing says.
 func width(w world) int {

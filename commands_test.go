@@ -88,8 +88,9 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 		case r.URL.Path == "/issues/SHOP-3" && r.Method == http.MethodGet:
 			answer(200, `{"id":"SHOP-3","kind":"detected","title":"Checkout fails for gift cards","severity":"high","summary":"Gift card carts fail to pay.","status":"unresolved","events":3,"users":1,"times_seen":0,"first_seen":"2026-10-12T08:00:00Z","last_seen":"2026-10-20T20:41:00Z","errors":["SHOP-2"],"pull":486,"tags":{},"event":null,`+
 				`"check":{"id":"chk_1","title":"Gift cards pay","what":"No gift card checkout fails.","state":"Failing","due_at":"2026-10-21T08:00:00Z"},`+
-				`"timeline":[{"at":"2026-10-12T08:00:00Z","kind":"event","what":"Check failed · issue opened","result":"failed"},`+
-				`{"at":"2026-10-13T08:00:00Z","kind":"quiet","results":{"failed":2}},`+
+				`"timeline":[{"at":"2026-10-12T08:00:00Z","kind":"event","what":"Check failed · issue opened","result":"failed","detail":"seen 3, failures 1","check":"chk_0old"},`+
+				`{"at":"2026-10-13T08:00:00Z","kind":"quiet","results":{"failed":2},"check":"chk_0old"},`+
+				`{"at":"2026-10-14T08:00:00Z","kind":"event","what":"Check replaced","by":"by Owner, from Claude Code","reason":"Retries are expected.","check":"chk_0old","replaced_by":"chk_1"},`+
 				`{"at":"2026-10-14T09:00:00Z","kind":"update","tag":"watch","title":"Still failing","what_changed":"Two more failed.","next":"Read the gateway logs."},`+
 				`{"at":"2026-10-15T09:00:00Z","kind":"pull","pull":490,"fixes":true,"title":"Retry gift card captures"},`+
 				`{"at":"2026-10-21T08:00:00Z","kind":"event","what":"Check scheduled","result":"pending","future":true}]}`)
@@ -137,6 +138,8 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 			answer(200, `{"app":"shop/production","checks":[`+
 				`{"id":"chk_9","what":"PR #541 (merge 93428404) makes the check skip a moved item.","due_at":"2026-10-12T20:00:00Z","closed_at":"2026-10-12T20:43:00Z","outcome":"Held: 10 lines."},`+
 				`{"id":"chk_1","what":"Gift card totals are right.","due_at":"2026-10-20T21:00:00Z","pull":482,"asked":true}]}`)
+		case r.URL.Path == "/checks/chk_1/replace":
+			answer(201, `{"id":"chk_5","issue":"SHOP-3","title":"Summaries finish","what":"x","due_at":"2026-10-21T10:00:00Z","replaces":"chk_1","kind":"guard","fail_when":"failed > 0","min_seen":1}`)
 		case r.URL.Path == "/checks/chk_2":
 			answer(200, `{"id":"chk_2","title":"Cart totals appear","what":"y","due_at":"2026-10-20T21:00:00Z","closed_at":"2026-10-16T10:05:00Z","result":"passed","outcome":"seen 199, matched 4","kind":"appears",`+
 				`"sql":"SELECT count(*) AS seen FROM packrat_spans()","pass_when":"matched > 0","min_seen":50,`+
@@ -246,7 +249,8 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 				"\n=== Check: Gift cards pay\nState       Failing\nNext run    2026-10-21 08:00 UTC\nDetails     packrat check show chk_1\n\n  No gift card checkout fails.\n" +
 				"\n=== Timeline, newest first\n21 Oct 08:00  Check scheduled\n15 Oct 09:00  Opened to fix this: #490 · Retry gift card captures · not live yet\n" +
 				"14 Oct 09:00  WATCH  Still failing\n              What changed\n                Two more failed.\n              Next\n                Read the gateway logs.\n" +
-				"13 Oct 08:00  2 check runs that changed nothing: 2 failed\n12 Oct 08:00  Check failed · issue opened\n", request: "GET /issues/SHOP-3?app=shop"},
+				"14 Oct 08:00  Check replaced by Owner, from Claude Code\n              Retries are expected.\n              Details packrat check show chk_0old\n" +
+				"13 Oct 08:00  2 check runs that changed nothing: 2 failed\n12 Oct 08:00  Check failed · issue opened · seen 3, failures 1\n", request: "GET /issues/SHOP-3?app=shop"},
 		{name: "open an issue's page shows the issue", args: []string{"open", "https://packrat.sh/orgs/org_a/apps/shop/production/issues/SHOP-3?rank=1"}, login: true, code: 0,
 			stdout: "=== SHOP-3 AI: Checkout fails for gift cards\n", request: "GET /issues/SHOP-3?app=shop%2Fproduction"},
 		{name: "show an issue as JSON keeps the event", args: []string{"issues", "show", "SHOP-2", "--app", "shop", "--json"}, login: true, code: 0, stdout: `"transaction": "GET /cart"`},
@@ -288,6 +292,10 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "check show of one that is not there", args: []string{"check", "show", "chk_0"}, login: true, code: 1, stderr: "packrat check show: No check chk_0 in your org."},
 		{name: "check list", args: []string{"check", "list", "--app", "shop", "--pull", "482"}, login: true, code: 0, stdout: "=== shop/production checks\n\nPR     STATUS", request: "GET /checks?app=shop&pull=482"},
 		{name: "no app, with more than one", args: []string{"check", "list"}, login: true, code: 2, stderr: "Error: No app specified. This key has access to claude-code and colorbook.\nUSAGE: packrat check list --app <app-name>\n"},
+		{name: "check replace sends the reason and only the fields given", args: []string{"check", "replace", "chk_1", "--reason", "It counted finished runs.", "--fail-when", "failed > 0", "--sql", "-"}, login: true, stdin: "select 1 as seen\n", code: 0,
+			stdout: "=== Summaries finish\nchk_5 · SHOP-3 · next run 2026-10-21 10:00 UTC · replaces chk_1\n", request: `POST /checks/chk_1/replace {"reason":"It counted finished runs.","sql":"select 1 as seen","fail_when":"failed \u003e 0"}`},
+		{name: "check replace names the check it replaces", args: []string{"check", "replace", "chk_1", "--reason", "r"}, login: true, code: 0, stdout: "replaces chk_1"},
+		{name: "check replace needs a reason", args: []string{"check", "replace", "chk_1", "--sql", "select 1"}, login: true, code: 2, stderr: "give --reason", none: true},
 		{name: "check close", args: []string{"check", "close", "chk_1"}, login: true, code: 0, stdout: "Closed by a developer", request: "DELETE /checks/chk_1"},
 		{name: "sql prints rows and a summary", args: []string{"sql", "--app", "shop", "select 1"}, login: true, code: 0, stdout: `"values":[1]`, stderr: "1 rows in 0.01s from shop/production", request: "POST /sql?app=shop select 1"},
 		{name: "sql from stdin", args: []string{"sql"}, login: true, stdin: "select 2", code: 0, request: "POST /sql select 2"},
