@@ -7,22 +7,41 @@ import (
 	"github.com/packratlabs/packrat-cli/internal/query"
 )
 
-// Settings writes where Packrat mails you and whether issue alerts are on, then how to turn them the other way.
-func Settings(w io.Writer, s query.Settings) error {
-	state, other := "off", "on"
-	if s.IssueAlerts {
-		state, other = "on", "off"
-	}
-	return put(w, fmt.Sprintf("Mail goes to   %s\nIssue alerts   %-3s    a mail for each new issue in an app you can see\n\n"+
-		"Turn them %s with: packrat settings set issue-alerts %s\n", s.Email, state, other, other))
+// Kinds are the kinds of mail a person can turn off, in the order packrat settings lists them, each with its name
+// and when it is sent.
+var Kinds = [][3]string{
+	{"digest", "Morning digest", "a mail on a morning when something new needs you"},
+	{"urgent", "Urgent issues", "a mail the moment an issue cannot wait"},
 }
 
-// SettingsSaved says what issue alerts are now.
-func SettingsSaved(w io.Writer, s query.Settings) error {
-	if s.IssueAlerts {
-		return put(w, "Issue alerts are on. Packrat mails "+s.Email+" about each new issue in an app you can see.\n")
+func onOff(on bool) string {
+	if on {
+		return "on"
 	}
-	return put(w, "Issue alerts are off. Packrat won't mail "+s.Email+" about new issues.\n")
+	return "off"
+}
+
+// Settings writes where Packrat mails you and which kinds of mail are on, then how to change one.
+func Settings(w io.Writer, s query.Settings) error {
+	out := fmt.Sprintf("Mail goes to     %s\n", s.Email)
+	for _, kind := range Kinds {
+		out += fmt.Sprintf("%-16s %-3s    %s\n", kind[1], onOff(s.Notifications[kind[0]]), kind[2])
+	}
+	return put(w, out+"\nChange one with: packrat settings set digest|urgent on|off\n")
+}
+
+// SettingsSaved says what the kind of mail that changed is now.
+func SettingsSaved(w io.Writer, s query.Settings, changed string) error {
+	for _, kind := range Kinds {
+		if kind[0] != changed {
+			continue
+		}
+		if s.Notifications[changed] {
+			return put(w, fmt.Sprintf("%s mail is on. Packrat sends %s %s.\n", kind[1], s.Email, kind[2]))
+		}
+		return put(w, fmt.Sprintf("%s mail is off.\n", kind[1]))
+	}
+	return nil
 }
 
 // SettingsJSON writes the API's answer as it was read.

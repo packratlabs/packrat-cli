@@ -1,0 +1,1 @@
+Urgent issues mail is on. Packrat sends you@example.com a mail the moment an issue cannot wait.

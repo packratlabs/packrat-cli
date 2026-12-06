@@ -1,1 +1,0 @@
-Issue alerts are on. Packrat mails you@example.com about each new issue in an app you can see.

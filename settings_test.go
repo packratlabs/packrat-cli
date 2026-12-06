@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	settingsOn  = `{"email":"you@example.com","issue_alerts":true}`
-	settingsOff = `{"email":"you@example.com","issue_alerts":false}`
+	settingsOn  = `{"email":"you@example.com","notifications":{"digest":true,"urgent":true}}`
+	settingsOff = `{"email":"you@example.com","notifications":{"digest":true,"urgent":false}}`
 	// refusedKey is a person's key whose change the fake API refuses as a bad body.
 	refusedKey = "packrat_api_refused"
 	orgRefusal = "Settings belong to a person, and this is an org's key. Run packrat login, then try again."
@@ -44,14 +44,14 @@ func fakeSettings(t *testing.T) (*httptest.Server, *[]string) {
 		case key == statusKey:
 			answer(403, `{"type":"error","message":"`+orgRefusal+`"}`)
 		case key == refusedKey && r.Method == http.MethodPatch:
-			answer(422, `{"type":"error","message":"issue_alerts is true or false."}`)
+			answer(422, `{"type":"error","message":"A kind is digest or urgent."}`)
 		case key != loginKey && key != refusedKey:
 			answer(401, "")
 		case r.Method == http.MethodGet:
 			answer(200, settingsOn)
-		case r.Method == http.MethodPatch && string(body) == `{"issue_alerts":false}`:
+		case r.Method == http.MethodPatch && string(body) == `{"notifications":{"urgent":false}}`:
 			answer(200, settingsOff)
-		case r.Method == http.MethodPatch && string(body) == `{"issue_alerts":true}`:
+		case r.Method == http.MethodPatch && string(body) == `{"notifications":{"urgent":true}}`:
 			answer(200, settingsOn)
 		default:
 			answer(422, `{"type":"error","message":"Packrat can't read that change."}`)
@@ -72,28 +72,29 @@ func TestSettings(t *testing.T) {
 		request string
 		none    bool
 	}{
-		{name: "settings shows the address and issue alerts", args: []string{"settings"}, code: 0,
-			stdout: "Mail goes to   you@example.com\nIssue alerts   on     a mail for each new issue in an app you can see\n\n" +
-				"Turn them off with: packrat settings set issue-alerts off\n",
+		{name: "settings shows the address and each kind of mail", args: []string{"settings"}, code: 0,
+			stdout: "Mail goes to     you@example.com\nMorning digest   on     a mail on a morning when something new needs you\n" +
+				"Urgent issues    on     a mail the moment an issue cannot wait\n\n" +
+				"Change one with: packrat settings set digest|urgent on|off\n",
 			request: "GET /settings"},
-		{name: "settings as JSON", args: []string{"settings", "--json"}, code: 0, stdout: "{\n  \"email\": \"you@example.com\",\n  \"issue_alerts\": true\n}\n"},
-		{name: "set off turns alerts off", args: []string{"settings", "set", "issue-alerts", "off"}, code: 0,
-			stdout:  "Issue alerts are off. Packrat won't mail you@example.com about new issues.\n",
-			request: `PATCH /settings application/json {"issue_alerts":false}`},
-		{name: "set on turns alerts on", args: []string{"settings", "set", "issue-alerts", "on"}, code: 0,
-			stdout:  "Issue alerts are on. Packrat mails you@example.com about each new issue in an app you can see.\n",
-			request: `PATCH /settings application/json {"issue_alerts":true}`},
-		{name: "set as JSON", args: []string{"settings", "set", "issue-alerts", "off", "--json"}, code: 0, stdout: `"issue_alerts": false`},
+		{name: "settings as JSON", args: []string{"settings", "--json"}, code: 0, stdout: "{\n  \"email\": \"you@example.com\",\n  \"notifications\": {\n    \"digest\": true,\n    \"urgent\": true\n  }\n}\n"},
+		{name: "set off turns alerts off", args: []string{"settings", "set", "urgent", "off"}, code: 0,
+			stdout:  "Urgent issues mail is off.\n",
+			request: `PATCH /settings application/json {"notifications":{"urgent":false}}`},
+		{name: "set on turns alerts on", args: []string{"settings", "set", "urgent", "on"}, code: 0,
+			stdout:  "Urgent issues mail is on. Packrat sends you@example.com a mail the moment an issue cannot wait.\n",
+			request: `PATCH /settings application/json {"notifications":{"urgent":true}}`},
+		{name: "set as JSON", args: []string{"settings", "set", "urgent", "off", "--json"}, code: 0, stdout: `"urgent": false`},
 		{name: "an org's key is refused with the API's sentence", args: []string{"settings"}, key: statusKey, code: 1, stderr: orgRefusal},
-		{name: "an org's key cannot change them either", args: []string{"settings", "set", "issue-alerts", "off"}, key: statusKey, code: 1, stderr: orgRefusal},
-		{name: "a change the API refuses says why", args: []string{"settings", "set", "issue-alerts", "off"}, key: refusedKey, code: 1,
-			stderr: "answered 422: issue_alerts is true or false."},
+		{name: "an org's key cannot change them either", args: []string{"settings", "set", "urgent", "off"}, key: statusKey, code: 1, stderr: orgRefusal},
+		{name: "a change the API refuses says why", args: []string{"settings", "set", "urgent", "off"}, key: refusedKey, code: 1,
+			stderr: "answered 422: A kind is digest or urgent."},
 		{name: "an unknown setting is a usage error", args: []string{"settings", "set", "daily-mail", "off"}, code: 2,
-			stderr: `there is no setting "daily-mail". The setting you can change is issue-alerts.`, none: true},
-		{name: "a value other than on or off is a usage error", args: []string{"settings", "set", "issue-alerts", "yes"}, code: 2,
-			stderr: `issue-alerts is on or off, not "yes"`, none: true},
-		{name: "set needs a setting and a value", args: []string{"settings", "set", "issue-alerts"}, code: 2,
-			stderr: "the command is packrat settings set issue-alerts on|off", none: true},
+			stderr: `there is no setting "daily-mail". The settings you can change are digest and urgent.`, none: true},
+		{name: "a value other than on or off is a usage error", args: []string{"settings", "set", "urgent", "yes"}, code: 2,
+			stderr: `urgent is on or off, not "yes"`, none: true},
+		{name: "set needs a setting and a value", args: []string{"settings", "set", "urgent"}, code: 2,
+			stderr: "the command is packrat settings set digest|urgent on|off", none: true},
 		{name: "settings takes no other command", args: []string{"settings", "show"}, code: 2, stderr: "Run packrat help settings", none: true},
 		{name: "an unknown flag is a usage error", args: []string{"settings", "--app", "shop"}, code: 2, stderr: "Run packrat help settings", none: true},
 	}
