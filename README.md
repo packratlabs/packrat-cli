@@ -248,35 +248,38 @@ To manage checks:
 
 ### queue
 
-A pull request that failed in production waits in a queue for a coding agent, which claims one at a
-time, finds out why its check failed, and ends it. The Packrat plugin for Claude Code works the queue
-with `/packrat:loop`, and the queue webhook starts an agent for you. These are the commands an agent
-uses:
+A pull request that failed in production, or an issue rated high or critical, waits in a queue for a
+coding agent, which claims one at a time, finds out why it failed, and ends it. An issue enters the queue
+only when an agent can act on it: one whose fix needs a decision, is someone else's or has nothing to fix
+waits for a person. The Packrat plugin for Claude Code works the queue with `/packrat:loop`, and the queue
+webhook starts an agent for you. These are the commands an agent uses:
 
 ```
 packrat queue list
 packrat queue claim --wait --json
 packrat queue claim 482
+packrat queue claim SHOP-52
 packrat queue done 482 --ending fix --fix "#490" --note "The job ran a query for each table. It now reads the rows once."
+packrat queue done SHOP-52 --ending archive --note "The import runs at night by design. Nobody waits on it."
 packrat queue log
 ```
 
-- `packrat queue list` lists the pull requests in the queue, each `queued`, `sent` (Packrat sent the
-  webhook, and no agent has claimed it yet) or `claimed`, with the agent that claimed it.
-- `packrat queue claim` claims the oldest, so no other agent is handed it. Name a pull request to
-  claim that one: if another agent already has it, the command says so and fails. With `--wait`, it
-  asks again each minute until one waits.
-- `packrat queue done` reports how it ended: `fix`, `fixed-already`, `excuse`, `replace` or
-  `needs-human`, with a note. Reporting makes the change: `excuse` excuses the failed check with the
-  note as its reason, and `replace` also asks for the check in `--file`. `fix` and `needs-human`
-  comment on the pull request.
+- `packrat queue list` lists the pull requests, then the issues, in the queue, each `queued`, `sent`
+  (Packrat sent the webhook, and no agent has claimed it yet) or `claimed`, with the agent that claimed it.
+- `packrat queue claim` claims the first that waits, so no other agent is handed it. Name a pull request,
+  or an issue by its ID, to claim that one: if another agent already has it, the command says so and
+  fails. With `--wait`, it asks again each minute until one waits.
+- `packrat queue done` reports how it ended, with a note. For a pull request: `fix`, `fixed-already`,
+  `excuse`, `replace` or `needs-human`. `excuse` excuses the failed check with the note as its reason,
+  and `replace` also asks for the check in `--file`. `fix` and `needs-human` comment on the pull request.
+  For an issue: `fix`, `fixed-already` (resolves it), `archive` (nothing is wrong), `replace` (replaces
+  its check) or `needs-human`.
 - `packrat queue log` prints what agents on this computer claimed and how each ended. The log is a
   text file in the repository's `.git` directory (`.git/packrat/loop.log`), so it is never committed.
 
 #### The queue webhook
 
-Packrat can send a request when a pull request enters the queue, so an agent starts on it without
-you. Point it at a Claude Code cloud task's API trigger:
+Packrat can send a request when an item enters the queue, so an agent starts on it without you. Point it at a Claude Code cloud task's API trigger:
 
 ```sh
 pbpaste | packrat queue webhook set --format claude-code \

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -23,17 +24,29 @@ type FailedCheck struct {
 	FailWhen string `json:"fail_when,omitempty"`
 }
 
-// Item is a pull request that failed in production and waits for an agent. State is queued, sent or claimed;
-// RunURL and Agent say where and what claimed it, and Delivery is its latest webhook delivery.
+// IssueCheck is the check that judges an AI-detected issue in the queue.
+type IssueCheck struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Claim    string `json:"claim"`
+	SQL      string `json:"sql,omitempty"`
+	FailWhen string `json:"fail_when,omitempty"`
+	Latest   string `json:"latest,omitempty"`
+}
+
+// Item waits for an agent: a pull request that failed in production (Kind "pull", by Number) or an urgent issue
+// (Kind "issue", by ID). State is queued, sent or claimed; RunURL and Agent say where and what claimed it, and
+// Delivery is its latest webhook delivery.
 type Item struct {
 	Kind         string        `json:"kind"`
-	Number       int           `json:"number"`
+	Number       int           `json:"number,omitempty"`
+	ID           string        `json:"id,omitempty"`
 	Title        string        `json:"title"`
 	App          string        `json:"app"`
 	Repository   string        `json:"repository"`
 	Verdict      string        `json:"verdict"`
-	DeployedAt   time.Time     `json:"deployed_at"`
-	Version      string        `json:"version"`
+	DeployedAt   time.Time     `json:"deployed_at,omitzero"`
+	Version      string        `json:"version,omitempty"`
 	JudgedAt     *time.Time    `json:"judged_at"`
 	Evidence     string        `json:"evidence"`
 	TakenAt      *time.Time    `json:"taken_at"`
@@ -42,8 +55,30 @@ type Item struct {
 	RunURL       string        `json:"run_url,omitempty"`
 	Agent        string        `json:"agent,omitempty"`
 	Delivery     *Delivery     `json:"delivery,omitempty"`
-	Issues       []IssueLink   `json:"issues"`
-	FailedChecks []FailedCheck `json:"failed_checks"`
+	Issues       []IssueLink   `json:"issues,omitempty"`
+	FailedChecks []FailedCheck `json:"failed_checks,omitempty"`
+	IssueKind    string        `json:"issue_kind,omitempty"`
+	Severity     string        `json:"severity,omitempty"`
+	SeverityWhy  string        `json:"severity_why,omitempty"`
+	Summary      string        `json:"summary,omitempty"`
+	Status       string        `json:"status,omitempty"`
+	Substatus    string        `json:"substatus,omitempty"`
+	Fix          string        `json:"fix,omitempty"`
+	FixHow       string        `json:"fix_how,omitempty"`
+	FirstSeenAt  *time.Time    `json:"first_seen_at,omitempty"`
+	LastSeenAt   *time.Time    `json:"last_seen_at,omitempty"`
+	Check        *IssueCheck   `json:"check,omitempty"`
+}
+
+// IsIssue says the item is an issue rather than a pull request.
+func (i Item) IsIssue() bool { return i.Kind == "issue" }
+
+// Name is how a person names the item: "#482" or "SHOP-52".
+func (i Item) Name() string {
+	if i.IsIssue() {
+		return i.ID
+	}
+	return "#" + strconv.Itoa(i.Number)
 }
 
 // Queue is the answer of GET /queue: the pull requests that wait, and the ones an agent holds.
@@ -69,14 +104,16 @@ type Ending struct {
 	NewCheck json.RawMessage `json:"new_check,omitempty"`
 }
 
-// Ended is the answer of PUT /queue/:number: the ending kept, and what it changed.
+// Ended is the answer of PUT /queue/:id: the ending kept, and what it changed. Issue and Status are an issue's.
 type Ended struct {
 	App     string `json:"app"`
-	Pull    int    `json:"pull"`
+	Pull    int    `json:"pull,omitempty"`
+	Issue   string `json:"issue,omitempty"`
+	Status  string `json:"status,omitempty"`
 	Ending  string `json:"ending"`
 	Note    string `json:"note"`
 	Fix     string `json:"fix,omitempty"`
-	State   string `json:"state"`
+	State   string `json:"state,omitempty"`
 	Excused string `json:"excused,omitempty"`
 	Added   string `json:"added,omitempty"`
 	Warning string `json:"warning,omitempty"`
@@ -97,13 +134,15 @@ func (c Client) Queue(ctx context.Context, where Where) (Queue, error) {
 	return queue, nil
 }
 
-// Claim claims a failed pull request, which no other agent is then handed: the one numbered, or the oldest when
-// number is 0. Remote says a Claude Code cloud session claims it, so Packrat links the session its webhook started.
-func (c Client) Claim(ctx context.Context, where Where, number int, remote bool) (Claimed, error) {
+// Claim claims an item, which no other agent is then handed: the pull request numbered, the issue named by its short
+// id, or the first waiting when both are empty. Remote says a Claude Code cloud session claims it, so Packrat links
+// the session its webhook started.
+func (c Client) Claim(ctx context.Context, where Where, number int, issue string, remote bool) (Claimed, error) {
 	payload, err := json.Marshal(struct {
-		Pull   int  `json:"pull,omitempty"`
-		Remote bool `json:"remote,omitempty"`
-	}{number, remote})
+		Pull   int    `json:"pull,omitempty"`
+		Issue  string `json:"issue,omitempty"`
+		Remote bool   `json:"remote,omitempty"`
+	}{number, issue, remote})
 	if err != nil {
 		return Claimed{}, fmt.Errorf("writing the claim: %w", err)
 	}
@@ -115,13 +154,14 @@ func (c Client) Claim(ctx context.Context, where Where, number int, remote bool)
 	return claimed, decode(c.BaseURL, body, &claimed)
 }
 
-// End reports how an agent ended a pull request, which makes the change the ending names.
-func (c Client) End(ctx context.Context, number int, where Where, ending Ending) (Ended, error) {
+// End reports how an agent ended an item, a pull request's number or an issue's short id, which makes the change the
+// ending names.
+func (c Client) End(ctx context.Context, id string, where Where, ending Ending) (Ended, error) {
 	payload, err := json.Marshal(ending)
 	if err != nil {
 		return Ended{}, fmt.Errorf("writing the ending: %w", err)
 	}
-	body, err := c.send(ctx, "PUT", "/queue/"+strconv.Itoa(number)+query(where.values()), "text/plain", "application/json", strings.NewReader(string(payload)))
+	body, err := c.send(ctx, "PUT", "/queue/"+url.PathEscape(id)+query(where.values()), "text/plain", "application/json", strings.NewReader(string(payload)))
 	if err != nil {
 		return Ended{}, err
 	}

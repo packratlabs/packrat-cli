@@ -20,6 +20,11 @@ const queueItem = `{"kind":"pull","number":482,"title":"Cache the cart total","a
 	`"failed_checks":[{"id":"chk_1","title":"The cart is faster","claim":"The p95 of GET /cart is under 300 ms.","expected":"The cart loads in under 300 ms.",` +
 	`"instead":"It took 410 ms.","outcome":"seen 900, p95_ms 410","source":"follow_up","sql":"select 1","fail_when":"p95_ms >= 300"}]}`
 
+const issueItem = `{"kind":"issue","id":"SHOP-52","title":"Checkout times out for large carts","app":"shop/production","repository":"acme/shop",` +
+	`"issue_kind":"detected","severity":"high","summary":"Shoppers with more than 40 items can't check out.","status":"unresolved","substatus":"regressed",` +
+	`"fix":"Needs investigation","fix_how":"Find what the cart query waits on.","first_seen_at":"2026-10-02T09:00:00Z","last_seen_at":"2026-10-16T09:10:00Z",` +
+	`"taken_at":null,"state":"queued","check":{"id":"chk_3","title":"Large carts check out","claim":"No checkout of a large cart times out.","latest":"failed"}}`
+
 // fakeQueue answers /queue the way query.packrat.sh does. The app named picks what the queue holds: "later" is empty
 // twice before it has a pull request, and "flaky" fails once in between.
 func fakeQueue(t *testing.T) (*httptest.Server, *[]string) {
@@ -54,7 +59,9 @@ func fakeQueue(t *testing.T) (*httptest.Server, *[]string) {
 				`"taken_at":null,"state":"queued","delivery":{"id":"dlv_2","status":"failed","response_code":401,"sent_at":"2026-10-16T09:25:00Z"}`, 1)
 			claimed := strings.Replace(strings.Replace(queueItem, `"number":482`, `"number":9`, 1), `"taken_at":null`,
 				`"taken_at":"2026-10-16T09:00:00Z","state":"claimed","claimed_at":"2026-10-16T09:00:00Z","agent":"Claude Code","run_url":"https://claude.ai/code/session_1"`, 1)
-			answer(200, `{"app":"shop/production","waiting":[`+queueItem+`,`+sent+`,`+failed+`],"taken":[`+claimed+`]}`)
+			answer(200, `{"app":"shop/production","waiting":[`+queueItem+`,`+sent+`,`+failed+`,`+issueItem+`],"taken":[`+claimed+`]}`)
+		case r.URL.Path == "/queue/claim" && r.Method == http.MethodPost && strings.Contains(string(body), `"issue":"SHOP-52"`):
+			answer(200, `{"app":"shop/production","item":`+issueItem+`,"waiting":0}`)
 		case r.URL.Path == "/queue/claim" && r.Method == http.MethodPost && strings.Contains(string(body), `"pull":9`):
 			answer(409, `{"type":"error","message":"#9 was claimed by another agent 14 minutes ago."}`)
 		case r.URL.Path == "/queue/claim" && r.Method == http.MethodPost && strings.Contains(string(body), `"pull":7`):
@@ -75,6 +82,8 @@ func fakeQueue(t *testing.T) (*httptest.Server, *[]string) {
 			answer(200, `{"app":"shop/production","pull":482,"ending":"excuse","note":"The target assumed a warm cache.","state":"confirmed","excused":"chk_1"}`)
 		case r.URL.Path == "/queue/482" && strings.Contains(string(body), `"ending":"replace"`):
 			answer(200, `{"app":"shop/production","pull":482,"ending":"replace","note":"A timing limit did not test it.","state":"pending","excused":"chk_1","added":"chk_2","warning":"it already passes on the 1d before now"}`)
+		case r.URL.Path == "/queue/SHOP-52" && strings.Contains(string(body), `"ending":"fixed_already"`):
+			answer(200, `{"app":"shop/production","issue":"SHOP-52","ending":"fixed_already","note":"The timeout was raised.","fix":"#640","status":"resolved"}`)
 		case r.URL.Path == "/queue/482":
 			answer(422, `{"type":"error","message":"#482 already ended as fix."}`)
 		default:
@@ -101,13 +110,14 @@ func TestQueue(t *testing.T) {
 		env     map[string]string
 	}{
 		{name: "list shows each pull request's state", args: []string{"queue", "list"}, code: 0,
-			stdout: "=== shop/production queue\n\nPR    VERDICT         STATE                                       TITLE\n" +
-				"#482  worked in part  queued                                      Cache the cart total\n" +
-				"#5    worked in part  sent 2026-10-16 09:20 UTC                   Cache the cart total\n" +
-				"#6    worked in part  queued · webhook failed (401)               Cache the cart total\n" +
-				"#9    worked in part  claimed 2026-10-16 09:00 UTC · Claude Code  Cache the cart total\n",
+			stdout: "=== shop/production queue\n\nITEM     WHY             STATE                                       TITLE\n" +
+				"#482     worked in part  queued                                      Cache the cart total\n" +
+				"#5       worked in part  sent 2026-10-16 09:20 UTC                   Cache the cart total\n" +
+				"#6       worked in part  queued · webhook failed (401)               Cache the cart total\n" +
+				"SHOP-52  high priority   queued                                      Checkout times out for large carts\n" +
+				"#9       worked in part  claimed 2026-10-16 09:00 UTC · Claude Code  Cache the cart total\n",
 			request: "GET /queue?repo=acme%2Fshop"},
-		{name: "list of an empty queue", args: []string{"queue", "list", "--app", "empty"}, code: 0, stdout: "No failed pull request waits for an agent.\n", request: "GET /queue?app=empty"},
+		{name: "list of an empty queue", args: []string{"queue", "list", "--app", "empty"}, code: 0, stdout: "Nothing waits for an agent.\n", request: "GET /queue?app=empty"},
 		{name: "list as JSON", args: []string{"queue", "list", "--json"}, code: 0, stdout: `"expected": "The cart loads in under 300 ms."`},
 		{name: "claim prints the pull request and logs it", args: []string{"queue", "claim"}, code: 0,
 			stdout:  "Claimed #482 Cache the cart total · worked in part\n\n=== #482 Cache the cart total\nshop/production\n\nDeploy    9f2c41e8, live 2026-10-14 16:02 UTC\nVerdict   worked in part\n\nFailed    chk_1  The cart is faster\n\nClaim\n  The p95 of GET /cart is under 300 ms.\n\nExpected\n  The cart loads in under 300 ms.\n\nInstead\n  It took 410 ms.\n\nOutcome\n  seen 900, p95_ms 410\n\nIssues\n  SHOP-41  opened, unresolved\n\nReport how it ends with packrat queue done 482.",
@@ -116,16 +126,23 @@ func TestQueue(t *testing.T) {
 			request: `POST /queue/claim?repo=acme%2Fshop {"pull":482}`, log: "2026-10-16 09:30  claimed #482  Cache the cart total\n"},
 		{name: "claim in a Claude Code cloud session says so", args: []string{"queue", "claim", "https://github.com/acme/shop/pull/482"}, env: map[string]string{"CLAUDE_CODE_REMOTE": "true"},
 			code: 0, stdout: "Claimed #482", request: `POST /queue/claim?repo=acme%2Fshop {"pull":482,"remote":true}`, log: "2026-10-16 09:30  claimed #482  Cache the cart total\n"},
+		{name: "claim of an issue by its short id prints it and logs it", args: []string{"queue", "claim", "shop-52"}, code: 0,
+			stdout: "Claimed SHOP-52 Checkout times out for large carts · high priority\n\n=== SHOP-52 Checkout times out for large carts\nshop/production\n\n" +
+				"Priority  high\nStatus    unresolved, regressed\nSeen      2026-10-16 09:10 UTC, first 2026-10-02 09:00 UTC\nFix       Needs investigation\n\n" +
+				"Summary\n  Shoppers with more than 40 items can't check out.\n\nLikely fix\n  Find what the cart query waits on.\n\n" +
+				"Check     chk_3  Large carts check out, failed on its last run\n\nClaim\n  No checkout of a large cart times out.\n\n" +
+				"Read more with packrat issues show SHOP-52. Report how it ends with packrat queue done SHOP-52.",
+			request: `POST /queue/claim?repo=acme%2Fshop {"issue":"SHOP-52"}`, log: "2026-10-16 09:30  claimed SHOP-52  Checkout times out for large carts\n"},
 		{name: "claim of one another agent has fails with Packrat's sentence", args: []string{"queue", "claim", "9"}, code: 1,
 			stderr: "packrat queue claim: #9 was claimed by another agent 14 minutes ago.\n"},
 		{name: "claim of one not in the queue fails with Packrat's sentence", args: []string{"queue", "claim", "7"}, code: 1,
 			stderr: "packrat queue claim: #7 is not in the queue for shop/production.\n"},
-		{name: "claim needs a pull request", args: []string{"queue", "claim", "main"}, code: 2, stderr: "is not a pull request number or URL", none: true},
+		{name: "claim needs a pull request", args: []string{"queue", "claim", "main"}, code: 2, stderr: "is not a pull request number or URL, or an issue's short id", none: true},
 		{name: "claim as JSON is the API's answer", args: []string{"queue", "claim", "--json"}, code: 0, stdout: `"waiting": 1`, log: "2026-10-16 09:30  claimed #482  Cache the cart total\n"},
-		{name: "claim with nothing waiting says so", args: []string{"queue", "claim", "--app", "empty"}, code: 0, stdout: "No failed pull request waits in empty/production.\n"},
+		{name: "claim with nothing waiting says so", args: []string{"queue", "claim", "--app", "empty"}, code: 0, stdout: "Nothing waits in empty/production.\n"},
 		{name: "claim with nothing waiting, as JSON", args: []string{"queue", "claim", "--app", "empty", "--json"}, code: 0, stdout: `"item": null`},
 		{name: "claim --wait asks each minute until one waits", args: []string{"queue", "claim", "--wait", "--app", "later"}, code: 0, stdout: "=== #482 Cache the cart total",
-			stderr: "No failed pull request waits in later/production. Asking again each minute until one does.\n", slept: 2, log: "2026-10-16 09:30  claimed #482  Cache the cart total\n"},
+			stderr: "Nothing waits in later/production. Asking again each minute until something does.\n", slept: 2, log: "2026-10-16 09:30  claimed #482  Cache the cart total\n"},
 		{name: "claim --wait asks again after a failure", args: []string{"queue", "claim", "--wait", "--app", "flaky"}, code: 0, stdout: "=== #482",
 			stderr: "the database is restarting. Asking again in a minute.\n", slept: 2, log: "2026-10-16 09:30  claimed #482  Cache the cart total\n"},
 		{name: "claim --wait gives up when the first answer fails", args: []string{"queue", "claim", "--wait", "--app", "down"}, code: 1, stderr: "packrat queue claim: ", slept: 0},
@@ -133,6 +150,14 @@ func TestQueue(t *testing.T) {
 			logged: "2026-10-16 09:00  claimed #482  Cache the cart total\n", code: 0, stdout: "Ended #482 in shop/production: fix.\n#490.\n",
 			request: `PUT /queue/482?repo=acme%2Fshop {"ending":"fix","note":"The job ran a query for each table.\nIt now reads the rows once.","fix":"#490"}`,
 			log:     "2026-10-16 09:00  claimed #482  Cache the cart total\n2026-10-16 09:30  ended   #482  fix · #490\n                          The job ran a query for each table. It now reads the rows once.\n"},
+		{name: "done with an issue sends its short id and says what changed", args: []string{"queue", "done", "SHOP-52", "--ending", "fixed-already", "--fix", "#640", "--note", "The timeout was raised."},
+			code: 0, stdout: "Ended SHOP-52 in shop/production: fixed already.\n#640 · now resolved.\n",
+			request: `PUT /queue/SHOP-52?repo=acme%2Fshop {"ending":"fixed_already","note":"The timeout was raised.","fix":"#640"}`,
+			log:     "2026-10-16 09:30  ended   SHOP-52  fixed already · #640 · now resolved\n                          The timeout was raised.\n"},
+		{name: "done with an issue takes archive and not excuse", args: []string{"queue", "done", "SHOP-52", "--ending", "excuse", "--note", "x"}, code: 2,
+			stderr: "--ending is one of fix, fixed-already, archive, replace, needs-human", none: true},
+		{name: "done with a pull request does not take archive", args: []string{"queue", "done", "482", "--ending", "archive", "--note", "x"}, code: 2,
+			stderr: "--ending is one of fix, fixed-already, excuse, replace, needs-human", none: true},
 		{name: "done excusing the check says what changed", args: []string{"queue", "done", "https://github.com/acme/shop/pull/482", "--ending", "excuse", "--check", "chk_1", "--note", "The target assumed a warm cache."},
 			code: 0, stdout: "Ended #482 in shop/production: excuse the check.\nExcused chk_1 · now worked.\n",
 			request: `PUT /queue/482?repo=acme%2Fshop {"ending":"excuse","note":"The target assumed a warm cache.","check":"chk_1"}`,
