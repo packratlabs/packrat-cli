@@ -12,22 +12,29 @@ import (
 // Endings are the words a developer reads for each ending an agent reports.
 var Endings = map[string]string{
 	"fix": "fix", "fixed_already": "fixed already", "excuse": "excuse the check", "replace": "replace the check", "needs_human": "human needed",
+	"archive": "archive",
 }
 
-// Queue writes the pull requests that wait for an agent, then the ones an agent has claimed.
+// PullEndings and IssueEndings are the endings Packrat takes for each kind of item.
+var (
+	PullEndings  = []string{"fix", "fixed_already", "excuse", "replace", "needs_human"}
+	IssueEndings = []string{"fix", "fixed_already", "archive", "replace", "needs_human"}
+)
+
+// Queue writes what waits for an agent, then what an agent has claimed.
 func Queue(w io.Writer, q query.Queue) error {
 	var b strings.Builder
 	b.WriteString("=== " + q.App + " queue\n\n")
 	if len(q.Waiting) == 0 && len(q.Taken) == 0 {
-		b.WriteString("No failed pull request waits for an agent.\n")
+		b.WriteString("Nothing waits for an agent.\n")
 		return put(w, b.String())
 	}
-	rows := [][]string{{"PR", "VERDICT", "STATE", "TITLE"}}
+	rows := [][]string{{"ITEM", "WHY", "STATE", "TITLE"}}
 	for _, item := range q.Waiting {
-		rows = append(rows, []string{fmt.Sprintf("#%d", item.Number), verdicts[item.Verdict], itemState(item, "queued"), item.Title})
+		rows = append(rows, []string{item.Name(), why(item), itemState(item, "queued"), item.Title})
 	}
 	for _, item := range q.Taken {
-		rows = append(rows, []string{fmt.Sprintf("#%d", item.Number), verdicts[item.Verdict], itemState(item, "claimed"), item.Title})
+		rows = append(rows, []string{item.Name(), why(item), itemState(item, "claimed"), item.Title})
 	}
 	widths := make([]int, 3)
 	for _, row := range rows {
@@ -42,6 +49,22 @@ func Queue(w io.Writer, q query.Queue) error {
 		b.WriteString(row[3] + "\n")
 	}
 	return put(w, b.String())
+}
+
+// why is an item's WHY cell: a pull request's verdict, or an issue's priority.
+func why(item query.Item) string {
+	if item.IsIssue() {
+		return item.Severity + " priority"
+	}
+	return verdicts[item.Verdict]
+}
+
+// EndedName names what an ending ended: "#482" or "SHOP-52".
+func EndedName(e query.Ended) string {
+	if e.Issue != "" {
+		return e.Issue
+	}
+	return fmt.Sprintf("#%d", e.Pull)
 }
 
 // itemState is an item's STATE cell: queued, sent or claimed, with when, and who claimed it or why its webhook failed.
@@ -88,8 +111,12 @@ func codeIn(code int) string {
 // QueueJSON writes the answer of the API as it was read.
 func QueueJSON(w io.Writer, q query.Queue) error { return putJSON(w, q) }
 
-// Item writes the pull request an agent claimed: what failed, said as its page says it, and the issues it left open.
+// Item writes the item an agent claimed. For a pull request, what failed, said as its page says it, and the issues it
+// left open.
 func Item(w io.Writer, item query.Item, width int) error {
+	if item.IsIssue() {
+		return issueItem(w, item, width)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "=== #%d %s\n%s\n\nDeploy    %s, live %s\nVerdict   %s\n", item.Number, item.Title, item.App, short(item.Version), stamp(item.DeployedAt), verdicts[item.Verdict])
 	for _, check := range item.FailedChecks {
@@ -110,9 +137,42 @@ func Item(w io.Writer, item query.Item, width int) error {
 	return put(w, b.String())
 }
 
-// Claimed says which pull request was claimed, then what failed in it, as Item does.
+// issueItem writes an issue an agent claimed: what is wrong, what its fix will take, and the check that judges it.
+func issueItem(w io.Writer, item query.Item, width int) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "=== %s %s\n%s\n\nPriority  %s\nStatus    %s, %s\n", item.ID, item.Title, item.App, item.Severity, item.Status, item.Substatus)
+	if item.LastSeenAt != nil {
+		fmt.Fprintf(&b, "Seen      %s", stamp(*item.LastSeenAt))
+		if item.FirstSeenAt != nil {
+			fmt.Fprintf(&b, ", first %s", stamp(*item.FirstSeenAt))
+		}
+		b.WriteString("\n")
+	}
+	if item.Fix != "" {
+		fmt.Fprintf(&b, "Fix       %s\n", item.Fix)
+	}
+	for _, part := range [][2]string{{"Summary", item.Summary}, {"Why it matters", item.SeverityWhy}, {"Likely fix", item.FixHow}} {
+		if part[1] != "" {
+			b.WriteString("\n" + part[0] + "\n" + fold(part[1], width-2, "  "))
+		}
+	}
+	if c := item.Check; c != nil {
+		fmt.Fprintf(&b, "\nCheck     %s  %s", c.ID, c.Title)
+		if c.Latest != "" {
+			b.WriteString(", " + c.Latest + " on its last run")
+		}
+		b.WriteString("\n")
+		if c.Claim != "" {
+			b.WriteString("\nClaim\n" + fold(c.Claim, width-2, "  "))
+		}
+	}
+	fmt.Fprintf(&b, "\nRead more with packrat issues show %s. Report how it ends with packrat queue done %s. Run packrat help queue done for the endings.\n", item.ID, item.ID)
+	return put(w, b.String())
+}
+
+// Claimed says which item was claimed, then what it holds, as Item does.
 func Claimed(w io.Writer, item query.Item, width int) error {
-	if err := put(w, fmt.Sprintf("Claimed #%d %s · %s\n\n", item.Number, item.Title, verdicts[item.Verdict])); err != nil {
+	if err := put(w, fmt.Sprintf("Claimed %s %s · %s\n\n", item.Name(), item.Title, why(item))); err != nil {
 		return err
 	}
 	return Item(w, item, width)
@@ -136,12 +196,15 @@ func Changed(e query.Ended) string {
 	if e.Excused != "" {
 		parts = append(parts, "now "+state(e.State))
 	}
+	if e.Issue != "" && e.Status != "" && e.Status != "unresolved" {
+		parts = append(parts, "now "+e.Status)
+	}
 	return strings.Join(parts, " · ")
 }
 
-// Ended says how a pull request ended and what that changed.
+// Ended says how an item ended and what that changed.
 func Ended(w io.Writer, e query.Ended) error {
-	line := fmt.Sprintf("Ended #%d in %s: %s.", e.Pull, e.App, Endings[e.Ending])
+	line := fmt.Sprintf("Ended %s in %s: %s.", EndedName(e), e.App, Endings[e.Ending])
 	if changed := Changed(e); changed != "" {
 		line += "\n" + strings.ToUpper(changed[:1]) + changed[1:] + "."
 	}

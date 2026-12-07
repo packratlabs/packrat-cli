@@ -10,6 +10,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,16 +87,34 @@ func queueList(w world, where query.Where, asJSON bool, stdout, stderr io.Writer
 	return exitOK
 }
 
-// queueClaim claims a failed pull request: the one ref names, or the oldest. With wait and no ref it asks again each
-// minute until there is one: the first answer must be good, so a wrong app or key is said at once, and a later failure
-// is asked again. In a Claude Code cloud session it says so, and Packrat links the session its webhook started.
+// issueShortID is an issue's short id, SHOP-52, in any case.
+var issueShortID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]*-\d+$`)
+
+// queueRef reads what names an item in the queue: a pull request's number or URL, or an issue's short id or page.
+func queueRef(w world, ref, app string) (number int, issue string, where query.Where, ok bool) {
+	if issueShortID.MatchString(ref) {
+		return 0, strings.ToUpper(ref), query.Where{App: app, Repo: originRepo(w)}, true
+	}
+	if found := issueURL.FindStringSubmatch(ref); found != nil {
+		return 0, strings.ToUpper(found[3]), query.Where{App: found[1] + "/" + found[2]}, true
+	}
+	number, where, ok = pullRef(w, ref, app)
+	return number, "", where, ok
+}
+
+const queueRefUsage = "packrat %s: %q is not a pull request number or URL, or an issue's short id\n"
+
+// queueClaim claims an item: the one ref names, or the first waiting, failed pull requests before issues. With wait
+// and no ref it asks again each minute until there is one: the first answer must be good, so a wrong app or key is
+// said at once, and a later failure is asked again. In a Claude Code cloud session it says so, and Packrat links the
+// session its webhook started.
 func queueClaim(w world, where query.Where, ref, app string, wait, asJSON bool, stdout, stderr io.Writer) int {
 	const name = "queue claim"
-	number := 0
+	number, issue := 0, ""
 	if ref != "" {
 		var ok bool
-		if number, where, ok = pullRef(w, ref, app); !ok {
-			return say(stderr, fmt.Sprintf("packrat %s: %q is not a pull request number or URL\n", name, ref), exitUsage)
+		if number, issue, where, ok = queueRef(w, ref, app); !ok {
+			return say(stderr, fmt.Sprintf(queueRefUsage, name, ref), exitUsage)
 		}
 		wait = false
 	}
@@ -103,14 +124,14 @@ func queueClaim(w world, where query.Where, ref, app string, wait, asJSON bool, 
 	}
 	remote := w.getenv("CLAUDE_CODE_REMOTE") == "true"
 	for first := true; ; first = false {
-		claimed, err := client.Claim(context.Background(), where, number, remote)
+		claimed, err := client.Claim(context.Background(), where, number, issue, remote)
 		switch {
 		case err != nil && (first || !wait):
 			return fail(stderr, name, name+" --app %s", err)
 		case err != nil:
 			fmt.Fprintf(stderr, "packrat %s: %v. Asking again in a minute.\n", name, err) //nolint:errcheck // a note on the way
 		case claimed.Item != nil:
-			logLoop(w, stderr, fmt.Sprintf("claimed #%d  %s", claimed.Item.Number, claimed.Item.Title))
+			logLoop(w, stderr, fmt.Sprintf("claimed %s  %s", claimed.Item.Name(), claimed.Item.Title))
 			if asJSON {
 				err = report.ClaimedJSON(stdout, claimed)
 			} else {
@@ -126,24 +147,29 @@ func queueClaim(w world, where query.Where, ref, app string, wait, asJSON bool, 
 			}
 			return exitOK
 		case !wait:
-			return say(stdout, "No failed pull request waits in "+claimed.App+".\n", exitOK)
+			return say(stdout, "Nothing waits in "+claimed.App+".\n", exitOK)
 		case first:
-			fmt.Fprintf(stderr, "No failed pull request waits in %s. Asking again each minute until one does.\n", claimed.App) //nolint:errcheck // a note on the way
+			fmt.Fprintf(stderr, "Nothing waits in %s. Asking again each minute until something does.\n", claimed.App) //nolint:errcheck // a note on the way
 		}
 		w.sleep(queuePollEvery)
 	}
 }
 
-// queueDone reports how an agent ended a pull request, which is what excuses a check or adds one, and logs it.
+// queueDone reports how an agent ended an item, which is what excuses a check, replaces one or moves an issue, and
+// logs it.
 func queueDone(w world, ref, app string, ending query.Ending, file string, asJSON bool, stdout, stderr io.Writer) int {
 	const name = "queue done"
-	number, where, ok := pullRef(w, ref, app)
+	number, issue, where, ok := queueRef(w, ref, app)
 	if !ok {
-		return say(stderr, fmt.Sprintf("packrat %s: %q is not a pull request number or URL\n", name, ref), exitUsage)
+		return say(stderr, fmt.Sprintf(queueRefUsage, name, ref), exitUsage)
 	}
 	ending.Ending = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(ending.Ending)), "-", "_")
-	if _, known := report.Endings[ending.Ending]; !known {
-		return say(stderr, "packrat "+name+": --ending is one of fix, fixed-already, excuse, replace, needs-human\n", exitUsage)
+	endings, allowed := report.PullEndings, "fix, fixed-already, excuse, replace, needs-human"
+	if issue != "" {
+		endings, allowed = report.IssueEndings, "fix, fixed-already, archive, replace, needs-human"
+	}
+	if !slices.Contains(endings, ending.Ending) {
+		return say(stderr, "packrat "+name+": --ending is one of "+allowed+"\n", exitUsage)
 	}
 	if strings.TrimSpace(ending.Note) == "" {
 		return say(stderr, "packrat "+name+": --note says the cause and what you did, in two plain sentences\n", exitUsage)
@@ -160,7 +186,11 @@ func queueDone(w world, ref, app string, ending query.Ending, file string, asJSO
 			return say(stderr, fmt.Sprintf("packrat %s: reading %s: %v\n", name, file, err), exitUsage)
 		}
 		if !json.Valid(check) || !bytes.HasPrefix(bytes.TrimSpace(check), []byte("{")) {
-			return say(stderr, fmt.Sprintf("packrat %s: %s holds one check as JSON: {\"title\", \"claim\", \"sql\", \"pass_when\", \"fail_when\", \"min_seen\", \"window\", \"at_end\"}\n", name, file), exitUsage)
+			shape := `{"title", "claim", "sql", "pass_when", "fail_when", "min_seen", "window", "at_end"}`
+			if issue != "" {
+				shape = `{"title", "claim", "sql", "fail_when", "min_seen", "lookback"}, the fields to change`
+			}
+			return say(stderr, fmt.Sprintf("packrat %s: %s holds one check as JSON: %s\n", name, file, shape), exitUsage)
 		}
 		ending.NewCheck = json.RawMessage(check)
 	}
@@ -168,11 +198,15 @@ func queueDone(w world, ref, app string, ending query.Ending, file string, asJSO
 	if err != nil {
 		return say(stderr, fmt.Sprintf("packrat %s: %v\n", name, err), exitUsage)
 	}
-	ended, err := client.End(context.Background(), number, where, ending)
+	id := issue
+	if id == "" {
+		id = strconv.Itoa(number)
+	}
+	ended, err := client.End(context.Background(), id, where, ending)
 	if err != nil {
 		return fail(stderr, name, name+" "+ref+" --app %s", err)
 	}
-	line := fmt.Sprintf("ended   #%d  %s", ended.Pull, report.Endings[ended.Ending])
+	line := fmt.Sprintf("ended   %s  %s", report.EndedName(ended), report.Endings[ended.Ending])
 	if changed := report.Changed(ended); changed != "" {
 		line += " · " + changed
 	}
