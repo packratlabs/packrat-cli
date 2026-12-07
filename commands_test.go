@@ -71,7 +71,7 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 		case r.URL.Path == "/apps":
 			answer(200, `{"now":"2026-10-20T21:00:00Z","apps":[{"app":"shop/production","service":"shop","env":"production","org":"org_a","org_name":"Acme","repository":"acme/shop","first_seen_at":"2026-10-01T00:00:00Z"},{"app":"blog/production","service":"blog","env":"production","org":"org_b","org_name":"Bolt","repository":"bolt/blog","first_seen_at":"2026-10-01T00:00:00Z"}]}`)
 		case r.URL.Path == "/issues/SHOP-3/resolve" && r.Method == http.MethodPatch:
-			answer(200, `{"id":"SHOP-3","kind":"detected","status":"resolved","resolved_by":"member","reason":"The check measured the wrong thing."}`)
+			answer(200, `{"id":"SHOP-3","kind":"detected","status":"resolved","resolved_by":"member","reason":"The retry is back on.","warning":"SHOP-3\u0027s check failed on its last run, 7 Dec 04:05 UTC (seen 28, failures 3). If the check continues to fail, the issue will re-open. To ignore the failures, archive the issue instead: packrat issues archive SHOP-3 --until forever --reason \"\u003cwhy\u003e\""}`)
 		case r.URL.Path == "/issues/SHOP-3/archive" && r.URL.Query().Get("until") == "forever":
 			answer(200, `{"id":"SHOP-3","kind":"detected","status":"archived","archived_until":"forever"}`)
 		case r.URL.Path == "/issues/SHOP-3/archive" && r.Method == http.MethodPatch:
@@ -256,8 +256,10 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "show an issue as JSON keeps the event", args: []string{"issues", "show", "SHOP-2", "--app", "shop", "--json"}, login: true, code: 0, stdout: `"transaction": "GET /cart"`},
 		{name: "show an issue that is not there", args: []string{"issues", "show", "SHOP-9", "--app", "shop"}, login: true, code: 1, stderr: "packrat issues show: shop has no issue SHOP-9"},
 		{name: "show needs one issue ID", args: []string{"issues", "show"}, login: true, code: 2, stderr: "show, resolve, archive, reopen or seen and an issue ID", none: true},
-		{name: "resolve an issue with a reason", args: []string{"issues", "resolve", "SHOP-3", "--reason", "The check measured the wrong thing."}, login: true, origin: "git@github.com:acme/shop.git", code: 0,
-			stdout: "Resolved SHOP-3.\nReason: The check measured the wrong thing.\n", request: `PATCH /issues/SHOP-3/resolve?repo=acme%2Fshop {"reason":"The check measured the wrong thing."}`},
+		{name: "resolve an issue with a reason", args: []string{"issues", "resolve", "SHOP-3", "--reason", "The retry is back on."}, login: true, origin: "git@github.com:acme/shop.git", code: 0,
+			stdout: "Resolved SHOP-3.\nReason: The retry is back on.\n", request: `PATCH /issues/SHOP-3/resolve?repo=acme%2Fshop {"reason":"The retry is back on."}`},
+		{name: "resolving an issue whose check failed last warns it will reopen", args: []string{"issues", "resolve", "SHOP-3", "--app", "shop"}, login: true, code: 0,
+			stdout: "Warning: SHOP-3's check failed on its last run, 7 Dec 04:05 UTC (seen 28, failures 3). If the check continues to fail, the issue will re-open. To ignore the failures, archive the issue instead: packrat issues archive SHOP-3 --until forever --reason \"<why>\"\n"},
 		{name: "archive an issue for good", args: []string{"issues", "archive", "SHOP-3", "--until", "forever", "--app", "shop"}, login: true, code: 0, stdout: "Archived SHOP-3 for good.\n", request: "PATCH /issues/SHOP-3/archive?app=shop&until=forever"},
 		{name: "archive an issue until it escalates", args: []string{"issues", "archive", "SHOP-3", "--app", "shop"}, login: true, code: 0, stdout: "Archived SHOP-3 until it escalates.\n", request: "PATCH /issues/SHOP-3/archive?app=shop"},
 		{name: "reopen an issue", args: []string{"issues", "reopen", "SHOP-3", "--app", "shop"}, login: true, code: 0, stdout: "Reopened SHOP-3.\n", request: "DELETE /issues/SHOP-3/resolve?app=shop"},

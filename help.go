@@ -277,10 +277,13 @@ func commands() map[string]command {
 				{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"},
 				{"--json", "output the API response as JSON"},
 			},
-			description: "Resolves the issue, as Resolve on the Issues page does. Resolving an AI-detected issue resolves\n" +
-				"the errors under it. Give a reason when the issue was wrong or is fixed in a way the data can't\n" +
-				"show: the analyst reads it, so it doesn't raise the same issue again.",
-			examples: []string{"packrat issues resolve SHOP-41", `packrat issues resolve SHOP-41 --reason "The check counted errors the change never meant to stop."`},
+			description: "Resolves the issue, as Resolve on the Issues page does: it says the problem is fixed. Resolving an\n" +
+				"AI-detected issue resolves the errors under it, and its check keeps running: a run that fails\n" +
+				"reopens it as regressed, and the answer warns you when the check failed on its last run. If the\n" +
+				"issue describes how the app should behave, archive it with --until forever instead. If its check\n" +
+				"measures the wrong thing, replace the check (packrat check replace). Give a reason when it is fixed\n" +
+				"in a way the data can't show: Packrat reads it.",
+			examples: []string{"packrat issues resolve SHOP-41", `packrat issues resolve SHOP-41 --reason "Fixed by the cache warmer rerun; no deploy shipped it."`},
 		},
 		"issues archive": {
 			summary: "archive an issue",

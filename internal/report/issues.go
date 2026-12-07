@@ -303,6 +303,9 @@ func IssueActed(w io.Writer, issue query.Issue) error {
 	if issue.Reason != "" {
 		line += "\nReason: " + issue.Reason
 	}
+	if issue.Warning != "" {
+		line += "\nWarning: " + issue.Warning
+	}
 	if _, err := fmt.Fprintln(w, line); err != nil {
 		return fmt.Errorf("writing the answer: %w", err)
 	}
