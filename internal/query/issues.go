@@ -39,6 +39,8 @@ type Issue struct {
 	Errors        []string  `json:"errors,omitempty"`
 	Pull          int       `json:"pull,omitempty"`
 	Reasons       []string  `json:"reasons,omitempty"`
+	// Warning is set on a resolve whose check failed on its last run: the next failure reopens the issue.
+	Warning string `json:"warning,omitempty"`
 	// Unread is whether it changed since the person whose key asks last opened it; absent for an org's key.
 	Unread *bool `json:"unread,omitempty"`
 }
