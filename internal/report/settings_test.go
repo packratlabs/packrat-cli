@@ -12,7 +12,7 @@ import (
 )
 
 // Each case is an answer of GET or PATCH /settings in testdata/settings, with what packrat settings prints beside
-// it (.txt) and what packrat settings set prints (-set.txt). UPDATE=1 rewrites them.
+// it (.txt) and what packrat settings set prints (-set.txt), for a kind of mail or for timezone. UPDATE=1 rewrites them.
 func TestSettings(t *testing.T) {
 	tests := []struct {
 		name string
@@ -23,6 +23,8 @@ func TestSettings(t *testing.T) {
 		{name: "urgent-off", file: "urgent-off.txt"},
 		{name: "urgent-on", set: "urgent", file: "urgent-on-set.txt"},
 		{name: "urgent-off", set: "urgent", file: "urgent-off-set.txt"},
+		{name: "time-zone", file: "time-zone.txt"},
+		{name: "time-zone", set: "timezone", file: "time-zone-set.txt"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.file, func(t *testing.T) {
@@ -35,10 +37,13 @@ func TestSettings(t *testing.T) {
 				t.Fatalf("the fixture is not JSON: %v", err)
 			}
 			var out bytes.Buffer
-			if tc.set != "" {
-				err = report.SettingsSaved(&out, settings, tc.set)
-			} else {
+			switch tc.set {
+			case "":
 				err = report.Settings(&out, settings)
+			case "timezone":
+				err = report.TimeZoneSaved(&out, settings)
+			default:
+				err = report.SettingsSaved(&out, settings, tc.set)
 			}
 			if err != nil {
 				t.Fatalf("writing: %v", err)

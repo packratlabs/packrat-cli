@@ -27,7 +27,15 @@ func Settings(w io.Writer, s query.Settings) error {
 	for _, kind := range Kinds {
 		out += fmt.Sprintf("%-16s %-3s    %s\n", kind[1], onOff(s.Notifications[kind[0]]), kind[2])
 	}
-	return put(w, out+"\nChange one with: packrat settings set digest|urgent on|off\n")
+	if s.TimeZone != "" {
+		out += fmt.Sprintf("%-16s %s    the morning digest arrives at 07:00 there\n", "Time zone", s.TimeZone)
+	}
+	return put(w, out+"\nChange one with: packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>\n")
+}
+
+// TimeZoneSaved says the time zone the person is now in.
+func TimeZoneSaved(w io.Writer, s query.Settings) error {
+	return put(w, fmt.Sprintf("Your time zone is %s. The morning digest arrives at 07:00 there.\n", s.TimeZone))
 }
 
 // SettingsSaved says what the kind of mail that changed is now.

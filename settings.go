@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/packratlabs/packrat-cli/internal/query"
 	"github.com/packratlabs/packrat-cli/internal/report"
 )
 
-const settingsUsage = "packrat settings: the commands are packrat settings and packrat settings set digest|urgent on|off. Run packrat help settings for details.\n"
+const settingsUsage = "packrat settings: the commands are packrat settings, packrat settings set digest|urgent on|off and packrat settings set timezone <zone>. Run packrat help settings for details.\n"
 
 // runSettings reads or changes the settings of the person signed in, which belong to no org.
 func runSettings(w world, args []string, stdout, stderr io.Writer) int {
@@ -51,11 +52,13 @@ func settingsShow(w world, asJSON bool, stdout, stderr io.Writer) int {
 
 func settingsSet(w world, words []string, asJSON bool, stdout, stderr io.Writer) int {
 	const name = "settings set"
+	zone := len(words) == 2 && words[0] == "timezone"
 	switch {
 	case len(words) != 2:
-		return say(stderr, "packrat "+name+": the command is packrat settings set digest|urgent on|off\n", exitUsage)
+		return say(stderr, "packrat "+name+": the command is packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>\n", exitUsage)
+	case zone:
 	case words[0] != "digest" && words[0] != "urgent":
-		return say(stderr, fmt.Sprintf("packrat %s: there is no setting %q. The settings you can change are digest and urgent.\n", name, words[0]), exitUsage)
+		return say(stderr, fmt.Sprintf("packrat %s: there is no setting %q. The settings you can change are digest, urgent and timezone.\n", name, words[0]), exitUsage)
 	case words[1] != "on" && words[1] != "off":
 		return say(stderr, fmt.Sprintf("packrat %s: %s is on or off, not %q\n", name, words[0], words[1]), exitUsage)
 	}
@@ -63,13 +66,21 @@ func settingsSet(w world, words []string, asJSON bool, stdout, stderr io.Writer)
 	if err != nil {
 		return say(stderr, fmt.Sprintf("packrat %s: %v\n", name, err), exitUsage)
 	}
-	settings, err := client.Notify(context.Background(), words[0], words[1] == "on")
+	var settings query.Settings
+	if zone {
+		settings, err = client.SetTimeZone(context.Background(), words[1])
+	} else {
+		settings, err = client.Notify(context.Background(), words[0], words[1] == "on")
+	}
 	if err != nil {
 		return fail(stderr, name, name, err)
 	}
-	if asJSON {
+	switch {
+	case asJSON:
 		err = report.SettingsJSON(stdout, settings)
-	} else {
+	case zone:
+		err = report.TimeZoneSaved(stdout, settings)
+	default:
 		err = report.SettingsSaved(stdout, settings, words[0])
 	}
 	if err != nil {
