@@ -8,9 +8,11 @@ import (
 )
 
 // Settings are a person's own, not an org's, so only a key from packrat login reads them. Notifications is each kind
-// of mail Packrat sends the person (digest, urgent) and whether it is on.
+// of mail Packrat sends the person (digest, urgent) and whether it is on. TimeZone is an IANA name: the morning digest
+// arrives at 07:00 there.
 type Settings struct {
 	Email         string          `json:"email"`
+	TimeZone      string          `json:"time_zone,omitempty"`
 	Notifications map[string]bool `json:"notifications"`
 }
 
@@ -25,7 +27,16 @@ func (c Client) Settings(ctx context.Context) (Settings, error) {
 
 // Notify turns one kind of the person's mail on or off, and answers with the settings after it.
 func (c Client) Notify(ctx context.Context, kind string, on bool) (Settings, error) {
-	payload, err := json.Marshal(map[string]map[string]bool{"notifications": {kind: on}})
+	return c.changeSettings(ctx, map[string]map[string]bool{"notifications": {kind: on}})
+}
+
+// SetTimeZone sets the person's time zone to an IANA name, and answers with the settings after it.
+func (c Client) SetTimeZone(ctx context.Context, zone string) (Settings, error) {
+	return c.changeSettings(ctx, map[string]string{"time_zone": zone})
+}
+
+func (c Client) changeSettings(ctx context.Context, change any) (Settings, error) {
+	payload, err := json.Marshal(change)
 	if err != nil {
 		return Settings{}, fmt.Errorf("writing the change: %w", err)
 	}

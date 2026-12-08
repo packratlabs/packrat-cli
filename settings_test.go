@@ -15,6 +15,7 @@ import (
 const (
 	settingsOn  = `{"email":"you@example.com","notifications":{"digest":true,"urgent":true}}`
 	settingsOff = `{"email":"you@example.com","notifications":{"digest":true,"urgent":false}}`
+	settingsDen = `{"email":"you@example.com","time_zone":"America/Denver","notifications":{"digest":true,"urgent":true}}`
 	// refusedKey is a person's key whose change the fake API refuses as a bad body.
 	refusedKey = "packrat_api_refused"
 	orgRefusal = "Settings belong to a person, and this is an org's key. Run packrat login, then try again."
@@ -53,6 +54,10 @@ func fakeSettings(t *testing.T) (*httptest.Server, *[]string) {
 			answer(200, settingsOff)
 		case r.Method == http.MethodPatch && string(body) == `{"notifications":{"urgent":true}}`:
 			answer(200, settingsOn)
+		case r.Method == http.MethodPatch && string(body) == `{"time_zone":"America/Denver"}`:
+			answer(200, settingsDen)
+		case r.Method == http.MethodPatch && string(body) == `{"time_zone":"Denver"}`:
+			answer(422, `{"type":"error","message":"\"Denver\" is not a time zone. Give an IANA name, such as America/Denver."}`)
 		default:
 			answer(422, `{"type":"error","message":"Packrat can't read that change."}`)
 		}
@@ -75,7 +80,7 @@ func TestSettings(t *testing.T) {
 		{name: "settings shows the address and each kind of mail", args: []string{"settings"}, code: 0,
 			stdout: "Mail goes to     you@example.com\nMorning digest   on     a mail on a morning when something new needs you\n" +
 				"Urgent issues    on     a mail the moment an issue cannot wait\n\n" +
-				"Change one with: packrat settings set digest|urgent on|off\n",
+				"Change one with: packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>\n",
 			request: "GET /settings"},
 		{name: "settings as JSON", args: []string{"settings", "--json"}, code: 0, stdout: "{\n  \"email\": \"you@example.com\",\n  \"notifications\": {\n    \"digest\": true,\n    \"urgent\": true\n  }\n}\n"},
 		{name: "set off turns alerts off", args: []string{"settings", "set", "urgent", "off"}, code: 0,
@@ -84,17 +89,22 @@ func TestSettings(t *testing.T) {
 		{name: "set on turns alerts on", args: []string{"settings", "set", "urgent", "on"}, code: 0,
 			stdout:  "Urgent issues mail is on. Packrat sends you@example.com a mail the moment an issue cannot wait.\n",
 			request: `PATCH /settings application/json {"notifications":{"urgent":true}}`},
+		{name: "set timezone sets the person's zone", args: []string{"settings", "set", "timezone", "America/Denver"}, code: 0,
+			stdout:  "Your time zone is America/Denver. The morning digest arrives at 07:00 there.\n",
+			request: `PATCH /settings application/json {"time_zone":"America/Denver"}`},
+		{name: "a name that is no time zone is refused with the API's sentence", args: []string{"settings", "set", "timezone", "Denver"}, code: 1,
+			stderr: `"Denver" is not a time zone. Give an IANA name, such as America/Denver.`},
 		{name: "set as JSON", args: []string{"settings", "set", "urgent", "off", "--json"}, code: 0, stdout: `"urgent": false`},
 		{name: "an org's key is refused with the API's sentence", args: []string{"settings"}, key: statusKey, code: 1, stderr: orgRefusal},
 		{name: "an org's key cannot change them either", args: []string{"settings", "set", "urgent", "off"}, key: statusKey, code: 1, stderr: orgRefusal},
 		{name: "a change the API refuses says why", args: []string{"settings", "set", "urgent", "off"}, key: refusedKey, code: 1,
 			stderr: "answered 422: A kind is digest or urgent."},
 		{name: "an unknown setting is a usage error", args: []string{"settings", "set", "daily-mail", "off"}, code: 2,
-			stderr: `there is no setting "daily-mail". The settings you can change are digest and urgent.`, none: true},
+			stderr: `there is no setting "daily-mail". The settings you can change are digest, urgent and timezone.`, none: true},
 		{name: "a value other than on or off is a usage error", args: []string{"settings", "set", "urgent", "yes"}, code: 2,
 			stderr: `urgent is on or off, not "yes"`, none: true},
 		{name: "set needs a setting and a value", args: []string{"settings", "set", "urgent"}, code: 2,
-			stderr: "the command is packrat settings set digest|urgent on|off", none: true},
+			stderr: "the command is packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>", none: true},
 		{name: "settings takes no other command", args: []string{"settings", "show"}, code: 2, stderr: "Run packrat help settings", none: true},
 		{name: "an unknown flag is a usage error", args: []string{"settings", "--app", "shop"}, code: 2, stderr: "Run packrat help settings", none: true},
 	}

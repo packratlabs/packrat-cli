@@ -148,25 +148,26 @@ func commands() map[string]command {
 			},
 		},
 		"settings": {
-			summary: "see where Packrat mails you, and which kinds of mail are on",
+			summary: "see where Packrat mails you, which kinds of mail are on, and your time zone",
 			usage:   "packrat settings [--json]",
 			flags:   [][2]string{{"--json", "output the API response as JSON"}},
-			description: "Shows the address Packrat mails you at, and which kinds of mail are on. The morning digest comes\n" +
-				"only on a morning when something new needs you. An urgent issue mail comes the moment an issue\n" +
-				"in an app you can see cannot wait.\n\n" +
+			description: "Shows the address Packrat mails you at, which kinds of mail are on, and your time zone. The\n" +
+				"morning digest comes only on a morning when something new needs you, at 07:00 in your time zone.\n" +
+				"An urgent issue mail comes the moment an issue in an app you can see cannot wait.\n\n" +
 				"Settings are yours, not your org's, so they need your own sign-in from packrat login. An org's\n" +
 				"API key can't read or change them. To change one, run packrat settings set.",
 			examples: []string{"packrat settings", "packrat settings --json"},
 		},
 		"settings set": {
-			summary: "turn a kind of mail on or off",
-			usage:   "packrat settings set digest|urgent on|off [--json]",
+			summary: "turn a kind of mail on or off, or set your time zone",
+			usage:   "packrat settings set digest|urgent on|off [--json]\n  packrat settings set timezone <zone> [--json]",
 			args: [][2]string{{"digest on|off", "the morning digest: a mail on a morning when something new needs you"},
-				{"urgent on|off", "urgent issues: a mail the moment an issue cannot wait"}},
+				{"urgent on|off", "urgent issues: a mail the moment an issue cannot wait"},
+				{"timezone <zone>", "your time zone, as an IANA name such as America/Denver: the digest arrives at 07:00 there"}},
 			flags: [][2]string{{"--json", "output the API response as JSON"}},
 			description: "Changes the setting for you alone. Your teammates still get the mail they have on. Needs your\n" +
 				"own sign-in from packrat login.",
-			examples: []string{"packrat settings set urgent off", "packrat settings set digest on"},
+			examples: []string{"packrat settings set urgent off", "packrat settings set digest on", "packrat settings set timezone America/Denver"},
 		},
 		"org": {
 			summary: "see whether Packrat comments on your org's pull requests",

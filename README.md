@@ -328,21 +328,25 @@ where you can revoke it. It reads every app in the org. You need your own sign-i
 
 ### settings
 
-`packrat settings` shows the address Packrat mails you at, and which kinds of mail are on. The morning
-digest comes only on a morning when something new needs you. An urgent issue mail comes the moment an
-issue in an app you can see cannot wait.
+`packrat settings` shows the address Packrat mails you at, which kinds of mail are on, and your time
+zone. The morning digest comes only on a morning when something new needs you, at 07:00 in your time
+zone. An urgent issue mail comes the moment an issue in an app you can see cannot wait.
 
 ```
 $ packrat settings
 Mail goes to     you@example.com
 Morning digest   on     a mail on a morning when something new needs you
 Urgent issues    on     a mail the moment an issue cannot wait
+Time zone        America/Denver    the morning digest arrives at 07:00 there
 
-Change one with: packrat settings set digest|urgent on|off
+Change one with: packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>
 ```
 
 To stop one, run `packrat settings set urgent off`, and `on` to start it again. The change is yours
-alone: your teammates still get the mail they have on. `--json` outputs the API
+alone: your teammates still get the mail they have on.
+
+Your time zone is UTC until your browser or you set it. To set it, run
+`packrat settings set timezone America/Denver` with an IANA name. `--json` outputs the API
 response.
 
 Settings belong to you, not to an org, so they need your own sign-in from `packrat login`. With an org's
