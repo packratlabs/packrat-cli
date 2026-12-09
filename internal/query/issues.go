@@ -132,6 +132,7 @@ type TimelineEntry struct {
 	Results     map[string]int `json:"results,omitempty"`
 	Pull        int            `json:"pull,omitempty"`
 	Fixes       bool           `json:"fixes,omitempty"`
+	Inferred    bool           `json:"inferred,omitempty"`
 	LiveAt      *time.Time     `json:"live_at,omitempty"`
 	By          string         `json:"by,omitempty"`
 	Reason      string         `json:"reason,omitempty"`
