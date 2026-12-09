@@ -10,7 +10,7 @@ import (
 	"github.com/packratlabs/packrat-cli/internal/report"
 )
 
-const settingsUsage = "packrat settings: the commands are packrat settings, packrat settings set digest|urgent on|off and packrat settings set timezone <zone>. Run packrat help settings for details.\n"
+const settingsUsage = "packrat settings: the commands are packrat settings, packrat settings set digest|urgent|quick_fix on|off and packrat settings set timezone <zone>. Run packrat help settings for details.\n"
 
 // runSettings reads or changes the settings of the person signed in, which belong to no org.
 func runSettings(w world, args []string, stdout, stderr io.Writer) int {
@@ -55,10 +55,10 @@ func settingsSet(w world, words []string, asJSON bool, stdout, stderr io.Writer)
 	zone := len(words) == 2 && words[0] == "timezone"
 	switch {
 	case len(words) != 2:
-		return say(stderr, "packrat "+name+": the command is packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>\n", exitUsage)
+		return say(stderr, "packrat "+name+": the command is packrat settings set digest|urgent|quick_fix on|off, or packrat settings set timezone <zone>\n", exitUsage)
 	case zone:
-	case words[0] != "digest" && words[0] != "urgent":
-		return say(stderr, fmt.Sprintf("packrat %s: there is no setting %q. The settings you can change are digest, urgent and timezone.\n", name, words[0]), exitUsage)
+	case !report.IsKind(words[0]):
+		return say(stderr, fmt.Sprintf("packrat %s: there is no setting %q. The settings you can change are digest, urgent, quick_fix and timezone.\n", name, words[0]), exitUsage)
 	case words[1] != "on" && words[1] != "off":
 		return say(stderr, fmt.Sprintf("packrat %s: %s is on or off, not %q\n", name, words[0], words[1]), exitUsage)
 	}

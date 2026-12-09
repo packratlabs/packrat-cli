@@ -1,1 +1,1 @@
-{"email":"you@example.com","notifications":{"digest":true,"urgent":false}}
+{"email":"you@example.com","notifications":{"digest":true,"urgent":false,"quick_fix":true}}

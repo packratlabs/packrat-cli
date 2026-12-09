@@ -94,6 +94,22 @@ type IssueDetail struct {
 	Event        *IssueEvent         `json:"event"`
 	Check        *Check              `json:"check,omitempty"`
 	Timeline     []TimelineEntry     `json:"timeline,omitempty"`
+	QuickFix     *QuickFix           `json:"quick_fix,omitempty"`
+}
+
+// QuickFix is what Packrat says of the issue it chose as the app's quick fix of the week: what production shows of
+// the failure, and the other open issues one fix covers. It suggests no fix.
+type QuickFix struct {
+	Title        string      `json:"title"`
+	Said         string      `json:"said"`
+	InProduction []string    `json:"in_production"`
+	SameCause    []SameCause `json:"same_cause"`
+}
+
+// SameCause is an issue the quick fix's change also fixes.
+type SameCause struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 // TimelineEntry is one entry of an issue's timeline. Kind says which fields it has: an update the analyst wrote,

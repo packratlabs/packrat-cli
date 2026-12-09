@@ -101,6 +101,9 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 			b.WriteString("\n" + part[0] + "\n" + fold(part[1], width-2, "  "))
 		}
 	}
+	if issue.QuickFix != nil {
+		b.WriteString("\n" + quickFix(*issue.QuickFix, width))
+	}
 	if issue.Check != nil {
 		b.WriteString("\n" + issueCheck(*issue.Check, issue.Status, width))
 	}
@@ -122,6 +125,27 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 		}
 	}
 	return put(w, b.String())
+}
+
+// quickFix writes what Packrat knows of the app's quick fix of the week that the code does not show, and the issues
+// one fix covers. It names no fix: that is the agent's to choose.
+func quickFix(pick query.QuickFix, width int) string {
+	var b strings.Builder
+	b.WriteString("This week's quick fix\n" + fold(pick.Title, width-2, "  "))
+	if len(pick.InProduction) > 0 {
+		b.WriteString("\nIn production\n")
+		for _, fact := range pick.InProduction {
+			b.WriteString("  - " + strings.TrimPrefix(fold(fact, width-4, "    "), "    "))
+		}
+	}
+	if len(pick.SameCause) > 0 {
+		b.WriteString("\nSame cause\n")
+		for _, other := range pick.SameCause {
+			b.WriteString(cut(fmt.Sprintf("  %s  %s", other.ID, oneLine(other.Title)), max(width, 20)) + "\n")
+		}
+		b.WriteString(fold("One fix covers these too. Name each in the pull request with \"Fixes <id>\", so its deploy resolves them.", width-2, "  "))
+	}
+	return b.String()
 }
 
 // updatesInFull is how many of the newest updates the timeline prints in full; older ones are their titles.

@@ -78,6 +78,9 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 			answer(200, `{"id":"SHOP-3","kind":"detected","status":"archived","archived_until":"escalating"}`)
 		case r.URL.Path == "/issues/SHOP-3/resolve" && r.Method == http.MethodDelete:
 			answer(200, `{"id":"SHOP-3","kind":"detected","status":"unresolved"}`)
+		case r.URL.Path == "/issues/SHOP-7" && r.Method == http.MethodGet:
+			answer(200, `{"id":"SHOP-7","kind":"error","title":"Fit::UnknownFilterError: Unknown filter: Slim","status":"unresolved","substatus":"ongoing","severity":"low","events":14,"users":0,"times_seen":147,"first_seen":"2026-10-12T08:00:00Z","last_seen":"2026-10-20T20:41:00Z","tags":{},"event":null,`+
+				`"quick_fix":{"title":"Skip the filters that are not fits","said":"Every scrape reports the style filters that are not a fit.","in_production":["8 a day since 2026-09-25, in every fit scrape.","Unknown values are dropped, so no product gets a fit from them."],"same_cause":[{"id":"SHOP-8","title":"Fit::UnknownFilterError: Unknown filter: Bottoms"}]}}`)
 		case r.URL.Path == "/issues/SHOP-2" && r.Method == http.MethodGet:
 			answer(200, `{"id":"SHOP-2","kind":"error","title":"NoMethodError: undefined method 'total' for nil","culprit":"CartsController#show","status":"unresolved","substatus":"regressed","severity":null,"events":3,"users":1,"times_seen":3,"first_seen":"2026-10-12T08:00:00Z","last_seen":"2026-10-20T20:41:00Z","part_of":"SHOP-3","first_release":"9f2c41e8aa","last_release":"a71b0c33dd","tags":{"browser":{"top":"Safari","count":2}},"reason":"A test script raised this in development.",`+
 				`"timeline":[{"at":"2026-10-12T08:00:00Z","kind":"event","what":"First event"},`+
@@ -244,6 +247,10 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "show an error with its latest event, innermost in-app frame first", args: []string{"issues", "show", "SHOP-2"}, login: true, origin: "git@github.com:acme/shop.git", code: 0,
 			stdout:  "=== SHOP-2 NoMethodError: undefined method 'total' for nil\nStatus      unresolved, regressed\nSeverity    unrated\nEvents      3 from 1 user\nFirst seen  2026-10-12 08:00 UTC in 9f2c41e8\nLast seen   2026-10-20 20:41 UTC in a71b0c33\nWhere       CartsController#show\nPart of     SHOP-3\n\n=== Timeline, newest first\n20 Oct 20:41  Latest event · 3 in all\n16 Oct 08:00  Came back 2 times, and its check resolved it each time · from 14 Oct 08:00\n13 Oct 09:00  Resolved by Dana, from Claude Code\n              A test script raised this in development.\n12 Oct 08:00  First event\n\n=== Latest event ev_1\n2026-10-20 20:41 UTC · a71b0c33 · GET /cart\nTrace 4bf92f35\n\nNoMethodError: undefined method 'total' for nil\n  app/models/cart.rb:40 in total\n  app/controllers/carts_controller.rb:12 in show\n\n=== Tags (commonest value)\nbrowser              Safari (2)\n",
 			request: "GET /issues/SHOP-2?repo=acme%2Fshop"},
+		{name: "show the quick fix of the week with what production shows and the issues one fix covers", args: []string{"issues", "show", "SHOP-7", "--app", "shop"}, login: true, code: 0,
+			stdout: "Last seen   2026-10-20 20:41 UTC\n\nThis week's quick fix\n  Skip the filters that are not fits\n\nIn production\n  - 8 a day since 2026-09-25, in every fit scrape.\n" +
+				"  - Unknown values are dropped, so no product gets a fit from them.\n\nSame cause\n  SHOP-8  Fit::UnknownFilterError: Unknown filter: Bottoms\n" +
+				"  One fix covers these too. Name each in the pull request with \"Fixes <id>\", so its", request: "GET /issues/SHOP-7?app=shop"},
 		{name: "show an AI-detected issue with the errors under it", args: []string{"issues", "show", "SHOP-3", "--app", "shop"}, login: true, code: 0,
 			stdout: "=== SHOP-3 AI: Checkout fails for gift cards\nStatus      unresolved\nSeverity    high\nFirst seen  2026-10-12 08:00 UTC\nLast seen   2026-10-20 20:41 UTC\nErrors      SHOP-2\nPull        #486 (packrat pr show 486)\n\nSummary\n  Gift card carts fail to pay.\n" +
 				"\n=== Check: Gift cards pay\nState       Failing\nNext run    2026-10-21 08:00 UTC\nDetails     packrat check show chk_1\n\n  No gift card checkout fails.\n" +
