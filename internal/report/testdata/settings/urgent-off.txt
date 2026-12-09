@@ -1,5 +1,6 @@
 Mail goes to     you@example.com
 Morning digest   on     a mail on a morning when something new needs you
 Urgent issues    off    a mail the moment an issue cannot wait
+Weekly quick fix on     a mail on Monday with one small fix worth making
 
-Change one with: packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>
+Change one with: packrat settings set digest|urgent|quick_fix on|off, or packrat settings set timezone <zone>

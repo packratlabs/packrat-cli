@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	settingsOn  = `{"email":"you@example.com","notifications":{"digest":true,"urgent":true}}`
-	settingsOff = `{"email":"you@example.com","notifications":{"digest":true,"urgent":false}}`
-	settingsDen = `{"email":"you@example.com","time_zone":"America/Denver","notifications":{"digest":true,"urgent":true}}`
+	settingsOn  = `{"email":"you@example.com","notifications":{"digest":true,"urgent":true,"quick_fix":true}}`
+	settingsOff = `{"email":"you@example.com","notifications":{"digest":true,"urgent":false,"quick_fix":true}}`
+	settingsDen = `{"email":"you@example.com","time_zone":"America/Denver","notifications":{"digest":true,"urgent":true,"quick_fix":true}}`
 	// refusedKey is a person's key whose change the fake API refuses as a bad body.
 	refusedKey = "packrat_api_refused"
 	orgRefusal = "Settings belong to a person, and this is an org's key. Run packrat login, then try again."
@@ -79,10 +79,11 @@ func TestSettings(t *testing.T) {
 	}{
 		{name: "settings shows the address and each kind of mail", args: []string{"settings"}, code: 0,
 			stdout: "Mail goes to     you@example.com\nMorning digest   on     a mail on a morning when something new needs you\n" +
-				"Urgent issues    on     a mail the moment an issue cannot wait\n\n" +
-				"Change one with: packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>\n",
+				"Urgent issues    on     a mail the moment an issue cannot wait\n" +
+				"Weekly quick fix on     a mail on Monday with one small fix worth making\n\n" +
+				"Change one with: packrat settings set digest|urgent|quick_fix on|off, or packrat settings set timezone <zone>\n",
 			request: "GET /settings"},
-		{name: "settings as JSON", args: []string{"settings", "--json"}, code: 0, stdout: "{\n  \"email\": \"you@example.com\",\n  \"notifications\": {\n    \"digest\": true,\n    \"urgent\": true\n  }\n}\n"},
+		{name: "settings as JSON", args: []string{"settings", "--json"}, code: 0, stdout: "{\n  \"email\": \"you@example.com\",\n  \"notifications\": {\n    \"digest\": true,\n    \"quick_fix\": true,\n    \"urgent\": true\n  }\n}\n"},
 		{name: "set off turns alerts off", args: []string{"settings", "set", "urgent", "off"}, code: 0,
 			stdout:  "Urgent issues mail is off.\n",
 			request: `PATCH /settings application/json {"notifications":{"urgent":false}}`},
@@ -100,11 +101,11 @@ func TestSettings(t *testing.T) {
 		{name: "a change the API refuses says why", args: []string{"settings", "set", "urgent", "off"}, key: refusedKey, code: 1,
 			stderr: "answered 422: A kind is digest or urgent."},
 		{name: "an unknown setting is a usage error", args: []string{"settings", "set", "daily-mail", "off"}, code: 2,
-			stderr: `there is no setting "daily-mail". The settings you can change are digest, urgent and timezone.`, none: true},
+			stderr: `there is no setting "daily-mail". The settings you can change are digest, urgent, quick_fix and timezone.`, none: true},
 		{name: "a value other than on or off is a usage error", args: []string{"settings", "set", "urgent", "yes"}, code: 2,
 			stderr: `urgent is on or off, not "yes"`, none: true},
 		{name: "set needs a setting and a value", args: []string{"settings", "set", "urgent"}, code: 2,
-			stderr: "the command is packrat settings set digest|urgent on|off, or packrat settings set timezone <zone>", none: true},
+			stderr: "the command is packrat settings set digest|urgent|quick_fix on|off, or packrat settings set timezone <zone>", none: true},
 		{name: "settings takes no other command", args: []string{"settings", "show"}, code: 2, stderr: "Run packrat help settings", none: true},
 		{name: "an unknown flag is a usage error", args: []string{"settings", "--app", "shop"}, code: 2, stderr: "Run packrat help settings", none: true},
 	}
