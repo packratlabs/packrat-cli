@@ -76,6 +76,8 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 			answer(200, `{"id":"SHOP-3","kind":"detected","status":"archived","archived_until":"forever"}`)
 		case r.URL.Path == "/issues/SHOP-3/archive" && r.Method == http.MethodPatch:
 			answer(200, `{"id":"SHOP-3","kind":"detected","status":"archived","archived_until":"escalating"}`)
+		case r.URL.Path == "/issues/SHOP-3/priority" && r.Method == http.MethodPatch:
+			answer(200, `{"id":"SHOP-3","kind":"detected","status":"unresolved","severity":"low"}`)
 		case r.URL.Path == "/issues/SHOP-3/resolve" && r.Method == http.MethodDelete:
 			answer(200, `{"id":"SHOP-3","kind":"detected","status":"unresolved"}`)
 		case r.URL.Path == "/issues/SHOP-7" && r.Method == http.MethodGet:
@@ -243,7 +245,7 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "issues by the origin remote, by priority", args: []string{"issues"}, login: true, origin: "git@github.com:acme/shop.git", code: 0,
 			stdout: "=== shop issues · unresolved, events over 14d\n\nID      SEVERITY  EVENTS  USERS  TITLE\nSHOP-3  high          12      4  AI: Checkout fails for gift cards\nSHOP-2  —              3      1  NoMethodError", request: "GET /issues?repo=acme%2Fshop&sort=priority"},
 		{name: "issues as JSON keep the summary and reasons", args: []string{"issues", "--app", "shop", "--kind", "detected", "--json"}, login: true, code: 0, stdout: `"normal": "Gift card failures run at this level most days."`, request: "GET /issues?app=shop&kind=detected&sort=priority"},
-		{name: "issues take only flags or an action", args: []string{"issues", "SHOP-3"}, login: true, code: 2, stderr: "resolve, archive, reopen or seen and an issue ID", none: true},
+		{name: "issues take only flags or an action", args: []string{"issues", "SHOP-3"}, login: true, code: 2, stderr: "resolve, archive, reopen, priority or seen and an issue ID", none: true},
 		{name: "show an error with its latest event, innermost in-app frame first", args: []string{"issues", "show", "SHOP-2"}, login: true, origin: "git@github.com:acme/shop.git", code: 0,
 			stdout:  "=== SHOP-2 NoMethodError: undefined method 'total' for nil\nStatus      unresolved, regressed\nSeverity    unrated\nEvents      3 from 1 user\nFirst seen  2026-10-12 08:00 UTC in 9f2c41e8\nLast seen   2026-10-20 20:41 UTC in a71b0c33\nWhere       CartsController#show\nPart of     SHOP-3\n\n=== Timeline, newest first\n20 Oct 20:41  Latest event · 3 in all\n16 Oct 08:00  Came back 2 times, and its check resolved it each time · from 14 Oct 08:00\n13 Oct 09:00  Resolved by Dana, from Claude Code\n              A test script raised this in development.\n12 Oct 08:00  First event\n\n=== Latest event ev_1\n2026-10-20 20:41 UTC · a71b0c33 · GET /cart\nTrace 4bf92f35\n\nNoMethodError: undefined method 'total' for nil\n  app/models/cart.rb:40 in total\n  app/controllers/carts_controller.rb:12 in show\n\n=== Tags (commonest value)\nbrowser              Safari (2)\n",
 			request: "GET /issues/SHOP-2?repo=acme%2Fshop"},
@@ -262,7 +264,7 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 			stdout: "=== SHOP-3 AI: Checkout fails for gift cards\n", request: "GET /issues/SHOP-3?app=shop%2Fproduction"},
 		{name: "show an issue as JSON keeps the event", args: []string{"issues", "show", "SHOP-2", "--app", "shop", "--json"}, login: true, code: 0, stdout: `"transaction": "GET /cart"`},
 		{name: "show an issue that is not there", args: []string{"issues", "show", "SHOP-9", "--app", "shop"}, login: true, code: 1, stderr: "packrat issues show: shop has no issue SHOP-9"},
-		{name: "show needs one issue ID", args: []string{"issues", "show"}, login: true, code: 2, stderr: "show, resolve, archive, reopen or seen and an issue ID", none: true},
+		{name: "show needs one issue ID", args: []string{"issues", "show"}, login: true, code: 2, stderr: "show, resolve, archive, reopen, priority or seen and an issue ID", none: true},
 		{name: "resolve an issue with a reason", args: []string{"issues", "resolve", "SHOP-3", "--reason", "The retry is back on."}, login: true, origin: "git@github.com:acme/shop.git", code: 0,
 			stdout: "Resolved SHOP-3.\nReason: The retry is back on.\n", request: `PATCH /issues/SHOP-3/resolve?repo=acme%2Fshop {"reason":"The retry is back on."}`},
 		{name: "resolving an issue whose check failed last warns it will reopen", args: []string{"issues", "resolve", "SHOP-3", "--app", "shop"}, login: true, code: 0,
@@ -270,6 +272,9 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "archive an issue for good", args: []string{"issues", "archive", "SHOP-3", "--until", "forever", "--app", "shop"}, login: true, code: 0, stdout: "Archived SHOP-3 for good.\n", request: "PATCH /issues/SHOP-3/archive?app=shop&until=forever"},
 		{name: "archive an issue until it escalates", args: []string{"issues", "archive", "SHOP-3", "--app", "shop"}, login: true, code: 0, stdout: "Archived SHOP-3 until it escalates.\n", request: "PATCH /issues/SHOP-3/archive?app=shop"},
 		{name: "reopen an issue", args: []string{"issues", "reopen", "SHOP-3", "--app", "shop"}, login: true, code: 0, stdout: "Reopened SHOP-3.\n", request: "DELETE /issues/SHOP-3/resolve?app=shop"},
+		{name: "set an issue low, as a mail's Not now does", args: []string{"issues", "priority", "SHOP-3", "low", "--app", "shop"}, login: true, code: 0,
+			stdout: "Marked SHOP-3 low priority. Packrat rates it so until it reopens.\nIt leaves the morning mail and the Inbox.\n", request: "PATCH /issues/SHOP-3/priority?app=shop&to=low"},
+		{name: "priority is low or high", args: []string{"issues", "priority", "SHOP-3", "later"}, login: true, code: 2, stderr: "specify an issue ID and low or high", none: true},
 		{name: "resolve an issue as JSON", args: []string{"issues", "resolve", "SHOP-3", "--app", "shop", "--json"}, login: true, code: 0, stdout: `"resolved_by": "member"`},
 		{name: "until is only for archive", args: []string{"issues", "resolve", "SHOP-3", "--until", "forever"}, login: true, code: 2, stderr: "--until is escalating or forever", none: true},
 		{name: "resolve an issue that is not there", args: []string{"issues", "resolve", "SHOP-9", "--app", "shop"}, login: true, code: 1, stderr: "packrat issues resolve: shop has no issue SHOP-9"},

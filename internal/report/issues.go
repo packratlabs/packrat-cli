@@ -311,6 +311,18 @@ func SeenJSON(w io.Writer, answer any) error { return putJSON(w, answer) }
 // IssueListJSON writes the answer of the API as it was read.
 func IssueListJSON(w io.Writer, list query.Issues) error { return putJSON(w, list) }
 
+// IssuePrioritised says what a person's own priority made of an issue.
+func IssuePrioritised(w io.Writer, issue query.Issue, to string) error {
+	line := "Marked " + issue.ID + " " + to + " priority. Packrat rates it so until it reopens."
+	if to == "low" {
+		line += "\nIt leaves the morning mail and the Inbox."
+	}
+	if _, err := fmt.Fprintln(w, line); err != nil {
+		return fmt.Errorf("writing the answer: %w", err)
+	}
+	return nil
+}
+
 // IssueActed says what became of an issue a member resolved, archived or reopened.
 func IssueActed(w io.Writer, issue query.Issue) error {
 	var line string

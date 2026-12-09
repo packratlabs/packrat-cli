@@ -294,8 +294,15 @@ func runIssues(w world, args []string, stdout, stderr io.Writer) int {
 		action.Do = words[0]
 		return actOnIssue(w, words[1], *app, action, *asJSON, stdout, stderr)
 	}
+	if err == nil && len(words) >= 1 && words[0] == "priority" {
+		if len(words) != 3 || (words[2] != "low" && words[2] != "high") {
+			return say(stderr, "packrat issues priority: specify an issue ID and low or high, such as packrat issues priority SHOP-41 low\n", exitUsage)
+		}
+		action.Do, action.To = "priority", words[2]
+		return actOnIssue(w, words[1], *app, action, *asJSON, stdout, stderr)
+	}
 	if err != nil || len(words) > 0 {
-		return say(stderr, "packrat issues: specify only flags to list issues, or show, resolve, archive, reopen or seen and an issue ID. Run packrat help issues for details.\n", exitUsage)
+		return say(stderr, "packrat issues: specify only flags to list issues, or show, resolve, archive, reopen, priority or seen and an issue ID. Run packrat help issues for details.\n", exitUsage)
 	}
 	client, err := newClient(w)
 	if err != nil {
@@ -349,9 +356,12 @@ func actOnIssue(w world, id, app string, action query.IssueAction, asJSON bool, 
 	if err != nil {
 		return fail(stderr, name, name+" "+id+" --app %s", err)
 	}
-	if asJSON {
+	switch {
+	case asJSON:
 		err = report.IssueJSON(stdout, issue)
-	} else {
+	case action.Do == "priority":
+		err = report.IssuePrioritised(stdout, issue, action.To)
+	default:
 		err = report.IssueActed(stdout, issue)
 	}
 	if err != nil {
