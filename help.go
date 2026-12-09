@@ -346,7 +346,10 @@ func commands() map[string]command {
 				"sent (Packrat sent the webhook, and no agent has claimed it yet) or claimed (an agent has it, with\n" +
 				"the agent or where it runs). A queued item whose webhook failed says so, with the receiver's status\n" +
 				"code. The list is in the order packrat queue claim hands them out: the failed pull requests first,\n" +
-				"the oldest verdict first, then the issues, critical before high.",
+				"the oldest verdict first, then the issues, critical before high.\n\n" +
+				"The last line says what works the queue: the webhook, or a loop on a computer and whether it is\n" +
+				"waiting, working on an item or stopped. With none running and something waiting, it gives the\n" +
+				"command that starts one: claude --worktree packloop \"/packrat:loop\".",
 			examples: []string{"packrat queue list"},
 		},
 		"queue claim": {

@@ -79,7 +79,7 @@ func queueList(w world, where query.Where, asJSON bool, stdout, stderr io.Writer
 	if asJSON {
 		err = report.QueueJSON(stdout, queue)
 	} else {
-		err = report.Queue(stdout, queue)
+		err = report.Queue(stdout, queue, w.clock())
 	}
 	if err != nil {
 		return say(stderr, fmt.Sprintf("packrat %s: %v\n", name, err), exitFailed)
@@ -262,11 +262,7 @@ func loopLogPath(w world) (string, error) {
 // logLoop appends one entry: the time and what happened, then each further line under it. A log that cannot be
 // written is said, and does not fail the command: Packrat has already made the change.
 func logLoop(w world, stderr io.Writer, what string, more ...string) {
-	at := time.Now()
-	if w.now != nil {
-		at = w.now()
-	}
-	entry := at.Format("2006-01-02 15:04") + "  " + what + "\n"
+	entry := w.clock().Format("2006-01-02 15:04") + "  " + what + "\n"
 	for _, line := range more {
 		if line = strings.Join(strings.Fields(line), " "); line != "" {
 			entry += strings.Repeat(" ", 26) + line + "\n"
@@ -298,4 +294,12 @@ func appendTo(path, text string) (err error) {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	return nil
+}
+
+// clock is the time now, or the test's.
+func (w world) clock() time.Time {
+	if w.now != nil {
+		return w.now()
+	}
+	return time.Now()
 }

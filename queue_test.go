@@ -52,6 +52,16 @@ func fakeQueue(t *testing.T) (*httptest.Server, *[]string) {
 			answer(401, "")
 		case r.URL.Path == "/queue" && app == "empty":
 			answer(200, `{"app":"empty/production","waiting":[],"taken":[]}`)
+		case r.URL.Path == "/queue" && app == "waiting":
+			answer(200, `{"app":"waiting/production","waiting":[],"taken":[],"loop":{"kind":"local","state":"waiting","machine":"derek-mbp","seen_at":"2026-10-16T09:29:00Z"}}`)
+		case r.URL.Path == "/queue" && app == "working":
+			answer(200, `{"app":"working/production","waiting":[],"taken":[],"loop":{"kind":"local","state":"working","machine":"derek-mbp","item":"SHOP-52","seen_at":"2026-10-16T09:10:00Z"}}`)
+		case r.URL.Path == "/queue" && app == "stopped":
+			answer(200, `{"app":"stopped/production","waiting":[`+issueItem+`],"taken":[],"loop":{"kind":"local","state":"stopped","machine":"derek-mbp","seen_at":"2026-10-16T07:20:00Z"}}`)
+		case r.URL.Path == "/queue" && app == "noloop":
+			answer(200, `{"app":"noloop/production","waiting":[`+issueItem+`],"taken":[],"loop":{"kind":"none"}}`)
+		case r.URL.Path == "/queue" && app == "cloud":
+			answer(200, `{"app":"cloud/production","waiting":[],"taken":[],"loop":{"kind":"webhook","sent_at":"2026-10-16T06:30:00Z"}}`)
 		case r.URL.Path == "/queue":
 			sent := strings.Replace(strings.Replace(queueItem, `"number":482`, `"number":5`, 1), `"taken_at":null`,
 				`"taken_at":null,"state":"sent","delivery":{"id":"dlv_1","status":"received","response_code":200,"sent_at":"2026-10-16T09:20:00Z"}`, 1)
@@ -118,6 +128,16 @@ func TestQueue(t *testing.T) {
 				"#9       worked in part  claimed 2026-10-16 09:00 UTC · Claude Code  Cache the cart total\n",
 			request: "GET /queue?repo=acme%2Fshop"},
 		{name: "list of an empty queue", args: []string{"queue", "list", "--app", "empty"}, code: 0, stdout: "Nothing waits for an agent.\n", request: "GET /queue?app=empty"},
+		{name: "list says a local loop is waiting", args: []string{"queue", "list", "--app", "waiting"}, code: 0,
+			stdout: "Nothing waits for an agent.\n\n↻ A loop on derek-mbp is waiting.\n"},
+		{name: "list says what a local loop is working on", args: []string{"queue", "list", "--app", "working"}, code: 0,
+			stdout: "↻ A loop on derek-mbp is working on SHOP-52.\n"},
+		{name: "list says when a local loop stopped, and how to start it again", args: []string{"queue", "list", "--app", "stopped"}, code: 0,
+			stdout: "\nThe loop on derek-mbp stopped 2 hours ago. To start it again, run this in a terminal tab of its own, in the repository:\n\n  claude --worktree packloop \"/packrat:loop\"\n"},
+		{name: "list says how to start a loop when something waits and none runs", args: []string{"queue", "list", "--app", "noloop"}, code: 0,
+			stdout: "\nNo loop is running. To start one, run this in a terminal tab of its own, in the repository:\n\n  claude --worktree packloop \"/packrat:loop\"\n"},
+		{name: "list says the webhook starts a cloud session", args: []string{"queue", "list", "--app", "cloud"}, code: 0,
+			stdout: "↻ A cloud session starts for each item. Last sent 3 hours ago.\n"},
 		{name: "list as JSON", args: []string{"queue", "list", "--json"}, code: 0, stdout: `"expected": "The cart loads in under 300 ms."`},
 		{name: "claim prints the pull request and logs it", args: []string{"queue", "claim"}, code: 0,
 			stdout:  "Claimed #482 Cache the cart total · worked in part\n\n=== #482 Cache the cart total\nshop/production\n\nDeploy    9f2c41e8, live 2026-10-14 16:02 UTC\nVerdict   worked in part\n\nFailed    chk_1  The cart is faster\n\nClaim\n  The p95 of GET /cart is under 300 ms.\n\nExpected\n  The cart loads in under 300 ms.\n\nInstead\n  It took 410 ms.\n\nOutcome\n  seen 900, p95_ms 410\n\nIssues\n  SHOP-41  opened, unresolved\n\nReport how it ends with packrat queue done 482.",
@@ -211,7 +231,7 @@ func TestQueue(t *testing.T) {
 					slept++
 				},
 				hostname: func() (string, error) { return "laptop", nil }, origin: func() string { return "git@github.com:acme/shop.git" },
-				now:     func() time.Time { return time.Date(2026, 10, 16, 9, 30, 0, 0, time.Local) },
+				now:     func() time.Time { return time.Date(2026, 10, 16, 9, 30, 0, 0, time.UTC) },
 				program: func(string, ...string) (string, error) { return common + "\n", nil }}
 			var stdout, stderr bytes.Buffer
 
