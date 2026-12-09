@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/packratlabs/packrat-cli/internal/query"
@@ -21,12 +22,16 @@ var (
 	IssueEndings = []string{"fix", "fixed_already", "archive", "replace", "needs_human"}
 )
 
-// Queue writes what waits for an agent, then what an agent has claimed.
-func Queue(w io.Writer, q query.Queue) error {
+// StartLoop is the command that starts a loop, run in a terminal tab of its own, in the repository.
+const StartLoop = `claude --worktree packloop "/packrat:loop"`
+
+// Queue writes what waits for an agent, then what an agent has claimed, then what works the queue, as of now.
+func Queue(w io.Writer, q query.Queue, now time.Time) error {
 	var b strings.Builder
 	b.WriteString("=== " + q.App + " queue\n\n")
 	if len(q.Waiting) == 0 && len(q.Taken) == 0 {
 		b.WriteString("Nothing waits for an agent.\n")
+		b.WriteString(loopLine(q.Loop, false, now))
 		return put(w, b.String())
 	}
 	rows := [][]string{{"ITEM", "WHY", "STATE", "TITLE"}}
@@ -48,7 +53,36 @@ func Queue(w io.Writer, q query.Queue) error {
 		}
 		b.WriteString(row[3] + "\n")
 	}
+	b.WriteString(loopLine(q.Loop, len(q.Waiting) > 0, now))
 	return put(w, b.String())
+}
+
+// loopLine says what works the queue, after a blank line, or nothing. With no loop it says how to start one, and only
+// when something waits for it.
+func loopLine(l *query.Loop, waiting bool, now time.Time) string {
+	if l == nil {
+		return ""
+	}
+	on := ""
+	if l.Machine != "" {
+		on = " on " + l.Machine
+	}
+	start := ", run this in a terminal tab of its own, in the repository:\n\n  " + StartLoop + "\n"
+	switch {
+	case l.Kind == "webhook" && l.SentAt != nil:
+		return "\n↻ A cloud session starts for each item. Last sent " + Ago(now.Sub(*l.SentAt)) + ".\n"
+	case l.Kind == "webhook":
+		return "\n↻ A cloud session starts for each item.\n"
+	case l.Kind == "local" && l.State == "working" && l.Item != "":
+		return "\n↻ A loop" + on + " is working on " + l.Item + ".\n"
+	case l.Kind == "local" && l.State == "waiting":
+		return "\n↻ A loop" + on + " is waiting.\n"
+	case l.Kind == "local" && l.SeenAt != nil:
+		return "\nThe loop" + on + " stopped " + Ago(now.Sub(*l.SeenAt)) + ". To start it again" + start
+	case waiting:
+		return "\nNo loop is running. To start one" + start
+	}
+	return ""
 }
 
 // why is an item's WHY cell: a pull request's verdict, or an issue's priority.

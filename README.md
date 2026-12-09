@@ -257,8 +257,9 @@ To manage checks:
 A pull request that failed in production, or an issue rated high or critical, waits in a queue for a
 coding agent, which claims one at a time, finds out why it failed, and ends it. An issue enters the queue
 only when an agent can act on it: one whose fix needs a decision, is someone else's or has nothing to fix
-waits for a person. The Packrat plugin for Claude Code works the queue with `/packrat:loop`, and the queue
-webhook starts an agent for you. These are the commands an agent uses:
+waits for a person. The Packrat plugin for Claude Code works the queue with a loop, which you start in a
+terminal tab of its own with `claude --worktree packloop "/packrat:loop"`, and the queue webhook starts an
+agent for you. `packrat queue list` ends by saying which of them is running. These are the commands an agent uses:
 
 ```
 packrat queue list

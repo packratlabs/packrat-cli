@@ -81,11 +81,24 @@ func (i Item) Name() string {
 	return "#" + strconv.Itoa(i.Number)
 }
 
-// Queue is the answer of GET /queue: the pull requests that wait, and the ones an agent holds.
+// Queue is the answer of GET /queue: the pull requests that wait, the ones an agent holds, and what works the queue.
+// Loop is nil from an API older than it.
 type Queue struct {
 	App     string `json:"app"`
 	Waiting []Item `json:"waiting"`
 	Taken   []Item `json:"taken"`
+	Loop    *Loop  `json:"loop,omitempty"`
+}
+
+// Loop is what works an app's queue. Kind is webhook, local (a /packrat:loop session on a computer) or none. A local
+// loop's State is waiting, working on Item, or stopped; Machine names the computer it signed in from.
+type Loop struct {
+	Kind    string     `json:"kind"`
+	State   string     `json:"state,omitempty"`
+	Machine string     `json:"machine,omitempty"`
+	Item    string     `json:"item,omitempty"`
+	SeenAt  *time.Time `json:"seen_at,omitempty"`
+	SentAt  *time.Time `json:"sent_at,omitempty"`
 }
 
 // Claimed is the answer of POST /queue/claim: the pull request claimed, or none, and how many still wait.
