@@ -210,6 +210,8 @@ func timeline(id string, entries []query.TimelineEntry, width int) string {
 			line = fmt.Sprintf("Mentioned in #%d", entry.Pull)
 			if entry.Fixes {
 				line = fmt.Sprintf("Opened to fix this: #%d", entry.Pull)
+			} else if entry.Inferred {
+				line = fmt.Sprintf("Looks like this fixed it: #%d", entry.Pull)
 			}
 			if entry.Title != "" {
 				line += " · " + oneLine(entry.Title)
