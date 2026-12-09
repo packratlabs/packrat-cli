@@ -252,8 +252,8 @@ func commands() map[string]command {
 			description: "Lists the app's issues in the order of its Issues page: the analyst's severity first, then how\n" +
 				"many events and people each reaches. An issue marked AI is one the analyst raised from the data\n" +
 				"rather than an exception. To read one, run packrat issues show. To change one, run packrat issues\n" +
-				"resolve, archive or reopen. Exits 3 when no app is connected to this checkout's repository: run\n" +
-				"packrat setup.",
+				"resolve, archive, reopen or priority. Exits 3 when no app is connected to this checkout's\n" +
+				"repository: run packrat setup.",
 			examples: []string{"packrat issues", "packrat issues --kind detected --json"},
 		},
 		"issues show": {
@@ -312,6 +312,16 @@ func commands() map[string]command {
 				"it opened, changed status or got an analyst update since you last opened it. Marking it seen clears\n" +
 				"that. Resolving, archiving or reopening it marks it too.",
 			examples: []string{"packrat issues seen SHOP-41", "packrat issues seen --all"},
+		},
+		"issues priority": {
+			summary: "set your own priority for an issue, as a mail's Not now does",
+			usage:   "packrat issues priority ID low|high [--app SERVICE] [--json]",
+			args:    [][2]string{{"ID", "issue ID, such as SHOP-41, from packrat issues"}, {"low|high", "low takes it out of the morning mail and the Inbox; high keeps it there"}},
+			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
+			description: "Sets the issue's priority for the whole org, as Not now in a Packrat mail does. It stands until the\n" +
+				"issue reopens: no daily summary rates over it. Use it for an issue that needs no one now but is not\n" +
+				"fixed; resolve one that is. It needs the key from packrat login.",
+			examples: []string{"packrat issues priority SHOP-41 low"},
 		},
 		"issues reopen": {
 			summary:  "reopen a resolved or archived issue",

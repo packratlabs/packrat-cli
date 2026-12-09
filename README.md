@@ -150,7 +150,8 @@ written, and its runs newest first with what each saw.
 `packrat pr show`.
 
 `packrat issues resolve SHOP-14`, `packrat issues archive SHOP-14` and `packrat issues reopen SHOP-14`
-change an issue as the buttons on its Issues page do. `--reason` says why, and the analyst reads it in its
+change an issue as the buttons on its Issues page do. `packrat issues priority SHOP-14 low` is a mail's Not now:
+it takes the issue out of the morning mail and the Inbox until it reopens. `--reason` says why, and the analyst reads it in its
 next daily summary:
 
 ```

@@ -192,14 +192,15 @@ func (c Client) Issue(ctx context.Context, id string, where Where) (IssueDetail,
 	return issue, nil
 }
 
-// IssueAction is what a member does to an issue: resolve, archive or reopen it.
+// IssueAction is what a member does to an issue: resolve, archive or reopen it, or set their own priority for it (To).
 type IssueAction struct {
 	Do     string
 	Until  string
 	Reason string
+	To     string
 }
 
-// ActOnIssue resolves, archives or reopens issue id, and answers with the issue as it is now.
+// ActOnIssue resolves, archives, reopens or prioritises issue id, and answers with the issue as it is now.
 func (c Client) ActOnIssue(ctx context.Context, id string, where Where, action IssueAction) (Issue, error) {
 	values := where.values()
 	method, path := http.MethodPatch, "/issues/"+url.PathEscape(id)
@@ -213,6 +214,9 @@ func (c Client) ActOnIssue(ctx context.Context, id string, where Where, action I
 		}
 	case "reopen":
 		method, path = http.MethodDelete, path+"/resolve"
+	case "priority":
+		path += "/priority"
+		values.Set("to", action.To)
 	default:
 		return Issue{}, fmt.Errorf("%q is not something to do to an issue", action.Do)
 	}
