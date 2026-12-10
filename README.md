@@ -346,9 +346,10 @@ Mail goes to     you@example.com
 Morning digest   on     a mail on a morning when something new needs you
 Urgent issues    on     a mail the moment an issue cannot wait
 Weekly quick fix on     a mail on Monday with one small fix worth making
+Went well        on     a mail on a quiet morning about your pull requests that worked
 Time zone        America/Denver    the morning digest arrives at 07:00 there
 
-Change one with: packrat settings set digest|urgent|quick_fix on|off, or packrat settings set timezone <zone>
+Change one with: packrat settings set digest|urgent|quick_fix|went_well on|off, or packrat settings set timezone <zone>
 ```
 
 To stop one, run `packrat settings set urgent off`, and `on` to start it again. The change is yours
