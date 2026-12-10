@@ -13,6 +13,7 @@ var Kinds = [][3]string{
 	{"digest", "Morning digest", "a mail on a morning when something new needs you"},
 	{"urgent", "Urgent issues", "a mail the moment an issue cannot wait"},
 	{"quick_fix", "Weekly quick fix", "a mail on Monday with one small fix worth making"},
+	{"went_well", "Went well", "a mail on a quiet morning about your pull requests that worked"},
 }
 
 // IsKind says whether name is a kind of mail.
@@ -41,7 +42,7 @@ func Settings(w io.Writer, s query.Settings) error {
 	if s.TimeZone != "" {
 		out += fmt.Sprintf("%-16s %s    the morning digest arrives at 07:00 there\n", "Time zone", s.TimeZone)
 	}
-	return put(w, out+"\nChange one with: packrat settings set digest|urgent|quick_fix on|off, or packrat settings set timezone <zone>\n")
+	return put(w, out+"\nChange one with: packrat settings set digest|urgent|quick_fix|went_well on|off, or packrat settings set timezone <zone>\n")
 }
 
 // TimeZoneSaved says the time zone the person is now in.

@@ -161,10 +161,11 @@ func commands() map[string]command {
 		},
 		"settings set": {
 			summary: "turn a kind of mail on or off, or set your time zone",
-			usage:   "packrat settings set digest|urgent|quick_fix on|off [--json]\n  packrat settings set timezone <zone> [--json]",
+			usage:   "packrat settings set digest|urgent|quick_fix|went_well on|off [--json]\n  packrat settings set timezone <zone> [--json]",
 			args: [][2]string{{"digest on|off", "the morning digest: a mail on a morning when something new needs you"},
 				{"urgent on|off", "urgent issues: a mail the moment an issue cannot wait"},
 				{"quick_fix on|off", "the weekly quick fix: a mail on Monday with one small fix worth making"},
+				{"went_well on|off", "went well: a mail on a quiet morning about your pull requests that worked"},
 				{"timezone <zone>", "your time zone, as an IANA name such as America/Denver: the digest arrives at 07:00 there"}},
 			flags: [][2]string{{"--json", "output the API response as JSON"}},
 			description: "Changes the setting for you alone. Your teammates still get the mail they have on. Needs your\n" +
