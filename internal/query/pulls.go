@@ -118,6 +118,13 @@ type Pull struct {
 	Unread *bool `json:"unread,omitempty"`
 	// Queue is what an agent did with it once it failed; absent until one claims it.
 	Queue *Taken `json:"queue,omitempty"`
+	// Goal is the key of the goal it counts toward, GoalMeasure the measure it moves, and Outcome what it said it would do.
+	Goal          *string `json:"goal"`
+	GoalName      *string `json:"goal_name"`
+	GoalMeasure   *string `json:"goal_measure"`
+	Outcome       *string `json:"outcome"`
+	OutcomeResult *string `json:"outcome_result"`
+	OutcomeNote   *string `json:"outcome_note"`
 }
 
 // Taken is a failed pull request an agent claimed from the queue, and how the agent ended it.
@@ -161,6 +168,18 @@ type Declaration struct {
 	Checks []Declared `json:"checks"`
 	// Warnings name checks that already pass before the deploy, so passing would prove nothing.
 	Warnings []string `json:"warnings,omitempty"`
+	// Goal is the goal the draft named, and whether its measure can be read.
+	Goal *DeclaredGoal `json:"goal,omitempty"`
+}
+
+// DeclaredGoal is the goal a checks draft names. Add says what to instrument when its measure can't be read.
+type DeclaredGoal struct {
+	Goal     string  `json:"goal"`
+	Name     string  `json:"name"`
+	Measure  *string `json:"measure"`
+	Outcome  *string `json:"outcome"`
+	Readable bool    `json:"readable"`
+	Add      *string `json:"add"`
 }
 
 // Declare sends the checks a pull request ships with, which replace the ones it declared before. A dry
