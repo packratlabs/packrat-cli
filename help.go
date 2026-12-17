@@ -602,29 +602,50 @@ func commands() map[string]command {
 			examples: []string{"packrat check add --pull 482 < check.json"},
 		},
 		"check close": {
-			summary:  "cancel a check before it runs",
-			usage:    "packrat check close ID",
-			args:     [][2]string{{"ID", "check ID (chk_…)"}},
+			summary: "cancel a pull request's check before it runs",
+			usage:   "packrat check close ID",
+			args:    [][2]string{{"ID", "check ID (chk_…)"}},
+			description: "An issue's check moves its issue, so it is not closed: replace it (packrat check replace), or\n" +
+				"archive the issue (packrat issues archive).",
 			examples: []string{"packrat check close chk_7ha5k2m9x0qv"},
 		},
+		"check excuse": {
+			summary:  "excuse a pull request's failed check that expected the wrong thing",
+			usage:    "packrat check excuse ID --reason TEXT [--json]",
+			args:     [][2]string{{"ID", "check ID, from packrat pr show"}},
+			flags:    [][2]string{{"--reason=<value>", "what the check's target assumed, with the numbers, in one plain sentence (required)"}, {"--json", "output the API response as JSON"}},
+			examples: []string{`packrat check excuse chk_9j27vcbgfdc8 --reason "A visitor turned away by the password prompt is not meant to count as a visit"`},
+			description: "Use it when the change did what it was for and the check expected the wrong thing, such as when a\n" +
+				"loop ended the pull request needing a human and you chose to keep the new behaviour. The check counts\n" +
+				"as passed from now on, and Packrat works out the pull request's verdict again and comments on it. The\n" +
+				"pull request's page shows the reason, and keeps who excused it. Needs your own key (packrat login).\n" +
+				"An issue is not excused: archive it with packrat issues archive.",
+		},
 		"check replace": {
-			summary: "replace an AI-detected issue's check with another",
-			usage:   "packrat check replace ID --reason TEXT [--sql SQL] [--fail-when EXPR] [--min-seen N] [--lookback 1h|1d] [--title TEXT] [--claim TEXT] [--json]",
-			args:    [][2]string{{"ID", "check ID, from packrat issues show"}},
+			summary: "replace a check that measured the wrong thing with another",
+			usage:   "packrat check replace ID --reason TEXT [--sql SQL] [--fail-when EXPR] [--pass-when EXPR] [--min-seen N] [--lookback 1h|1d] [--window DURATION] [--at-end RESULT] [--title TEXT] [--claim TEXT] [--json]",
+			args:    [][2]string{{"ID", "check ID, from packrat issues show or packrat pr show"}},
 			flags: [][2]string{
 				{"--reason=<value>", "why the check is wrong, in one plain sentence (required)"},
 				{"--sql=<value>", "the new SQL, returning one row with a seen column; - reads it from stdin"},
 				{"--fail-when=<value>", "the condition over the row's columns that holds while the problem is happening"},
 				{"--min-seen=<value>", "how large seen must be for a run to count as passing"},
-				{"--lookback=<value>", "1h or 1d: how often it runs, each run reading the time since the one before"},
+				{"--pass-when=<value>", "a pull request's check: the condition over the row's columns that passes it"},
+				{"--lookback=<value>", "an issue's check: 1h or 1d, how often it runs, each run reading the time since the one before"},
+				{"--window=<value>", "a pull request's check: how long it runs from now, such as 1h, 2d or 30m"},
+				{"--at-end=<value>", "a pull request's check: passed or inconclusive, its result if its window ends with no decision"},
 				{"--title=<value>", "what is true when the problem is gone"},
 				{"--claim=<value>", "what must be true in production, in one sentence"},
 				{"--json", "output the API response as JSON"},
 			},
-			description: "A check never changes. This closes the issue's check, which keeps its runs, and opens a new one\n" +
-				"in its place, which moves the issue from now on. Each flag you leave out keeps the old check's value.\n" +
-				"Packrat runs the new SQL once before it keeps it. The issue's timeline shows who replaced the check\n" +
-				"and the reason, and Packrat's next summary reads the reason too. Needs your own key (packrat login).",
+			description: "A check never changes: this opens a new one in its place, and the old one keeps its runs. Each\n" +
+				"flag you leave out keeps the old check's value. Packrat runs the new SQL once before it keeps it.\n" +
+				"Needs your own key (packrat login), and keeps who replaced the check and why.\n\n" +
+				"An issue's check is closed, and the new one moves the issue from now on. The issue's timeline shows\n" +
+				"the reason, and Packrat's next summary reads it.\n\n" +
+				"A pull request's check is closed if it is still open, or excused with the reason if it failed. The new\n" +
+				"one makes the pull request pending again. To keep a failed check's result and only say it expected the\n" +
+				"wrong thing, use packrat check excuse.",
 			examples: []string{
 				`packrat check replace chk_pvdkdt53hswz --reason "A summary that answers on its last turn finishes" --sql - < check.sql`,
 				`packrat check replace chk_pvdkdt53hswz --reason "Retries are expected" --fail-when "failures > 3"`,
