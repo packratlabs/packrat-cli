@@ -38,7 +38,7 @@ func Pull(w io.Writer, p query.Pull, reports string, width int) error {
 			break
 		}
 	}
-	b.WriteString(heading + "\n" + p.App + "\n\n")
+	b.WriteString(heading + "\n" + p.App + "\n\n" + pullGoal(p, width))
 	switch {
 	case len(p.Deploys) == 0 && p.Repository == "":
 		b.WriteString(NotConnected + "\n\n")

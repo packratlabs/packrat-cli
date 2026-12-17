@@ -380,6 +380,27 @@ applies to every app in the org and to everyone in it. Packrat still verifies ea
 Verifications still shows the result. `--org` picks the org, as for any command, and `--json` outputs
 the API response.
 
+### goals
+
+A goal is what a group of pull requests is for, with up to four measures that say whether it works:
+reach, success, return and guardrail. `packrat goals` lists the app's goals, the ones a pull request
+went live toward in the last 14 days first, marked `◆`:
+
+```
+$ packrat goals
+=== Goals of colorbook/production
+
+◆ Search finds what a member typed   cb-search · 14 pull requests · last 2026-12-08
+    success    59%  target value >= 0.75  moving
+    return     —    target value >= 0.3   unread   add: a span attribute search.member_id on SearchController#index
+```
+
+`packrat goals show KEY` adds each measure's SQL and weeks, and the pull requests toward the goal with the
+outcome each named. `packrat goals add --file goal.json` adds a goal, `packrat goals done|drop KEY --reason`
+and `packrat goals reopen KEY` change its status, and `packrat goals measure add|replace` change its
+measures. `packrat pr goal NUMBER KEY|none` moves a pull request to another goal. Run `packrat help goals`
+for each command.
+
 ### feedback
 
 `packrat feedback` reports to the Packrat team that Packrat got in your way: a command that's missing,
