@@ -144,6 +144,8 @@ func fakePackrat(t *testing.T) (*httptest.Server, *[]string) {
 			answer(200, `{"app":"shop/production","checks":[`+
 				`{"id":"chk_9","what":"PR #541 (merge 93428404) makes the check skip a moved item.","due_at":"2026-10-12T20:00:00Z","closed_at":"2026-10-12T20:43:00Z","outcome":"Held: 10 lines."},`+
 				`{"id":"chk_1","what":"Gift card totals are right.","due_at":"2026-10-20T21:00:00Z","pull":482,"asked":true}]}`)
+		case r.URL.Path == "/checks/chk_3/excuse":
+			answer(200, `{"id":"chk_3","pull":686,"what":"x","due_at":"2026-12-03T10:10:00Z","result":"failed","accepted":"Refused visitors are not visits.","verdict":"confirmed"}`)
 		case r.URL.Path == "/checks/chk_1/replace":
 			answer(201, `{"id":"chk_5","issue":"SHOP-3","title":"Summaries finish","what":"x","due_at":"2026-10-21T10:00:00Z","replaces":"chk_1","kind":"guard","fail_when":"failed > 0","min_seen":1}`)
 		case r.URL.Path == "/checks/chk_2":
@@ -310,7 +312,12 @@ func TestCommandsThatAskPackrat(t *testing.T) {
 		{name: "check replace sends the reason and only the fields given", args: []string{"check", "replace", "chk_1", "--reason", "It counted finished runs.", "--fail-when", "failed > 0", "--sql", "-"}, login: true, stdin: "select 1 as seen\n", code: 0,
 			stdout: "=== Summaries finish\nchk_5 · SHOP-3 · next run 2026-10-21 10:00 UTC · replaces chk_1\n", request: `POST /checks/chk_1/replace {"reason":"It counted finished runs.","sql":"select 1 as seen","fail_when":"failed \u003e 0"}`},
 		{name: "check replace names the check it replaces", args: []string{"check", "replace", "chk_1", "--reason", "r"}, login: true, code: 0, stdout: "replaces chk_1"},
+		{name: "check replace sends a pull request's check's fields", args: []string{"check", "replace", "chk_1", "--reason", "r", "--pass-when", "visits > 0", "--window", "1d", "--at-end", "inconclusive"}, login: true, code: 0,
+			request: `POST /checks/chk_1/replace {"reason":"r","pass_when":"visits \u003e 0","window":"1d","at_end":"inconclusive"}`},
 		{name: "check replace needs a reason", args: []string{"check", "replace", "chk_1", "--sql", "select 1"}, login: true, code: 2, stderr: "give --reason", none: true},
+		{name: "check excuse sends the reason and says the verdict after it", args: []string{"check", "excuse", "chk_3", "--reason", "Refused visitors are not visits."}, login: true, code: 0,
+			stdout: "Excused chk_3 on PR #686: Refused visitors are not visits.\nPR #686 now: worked.\n", request: `POST /checks/chk_3/excuse {"reason":"Refused visitors are not visits."}`},
+		{name: "check excuse needs a reason", args: []string{"check", "excuse", "chk_3"}, login: true, code: 2, stderr: "give --reason", none: true},
 		{name: "check close", args: []string{"check", "close", "chk_1"}, login: true, code: 0, stdout: "Closed by a developer", request: "DELETE /checks/chk_1"},
 		{name: "sql prints rows and a summary", args: []string{"sql", "--app", "shop", "select 1"}, login: true, code: 0, stdout: `"values":[1]`, stderr: "1 rows in 0.01s from shop/production", request: "POST /sql?app=shop select 1"},
 		{name: "sql from stdin", args: []string{"sql"}, login: true, stdin: "select 2", code: 0, request: "POST /sql select 2"},

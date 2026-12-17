@@ -265,6 +265,11 @@ func Check(w io.Writer, check query.Check, width int) error {
 	return put(w, b.String())
 }
 
+// Excused says which check a person excused and where its pull request's verdict stands after it.
+func Excused(w io.Writer, check query.Check) error {
+	return put(w, fmt.Sprintf("Excused %s on PR #%d: %s\nPR #%d now: %s.\n", check.ID, check.Pull, oneLine(check.Accepted), check.Pull, verdicts[check.Verdict]))
+}
+
 // runsShown is how many of a check's newest runs check show lists.
 const runsShown = 20
 

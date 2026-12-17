@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -82,6 +83,8 @@ type Check struct {
 	Issue      string `json:"issue,omitempty"`
 	Replaces   string `json:"replaces,omitempty"`
 	ReplacedBy string `json:"replaced_by,omitempty"`
+	// Verdict is the pull request's after check excuse.
+	Verdict string `json:"verdict,omitempty"`
 }
 
 // Run is one time the analyst verified a check.
@@ -316,6 +319,20 @@ func (c Client) CloseCheck(ctx context.Context, id string) (Check, error) {
 func (c Client) ReplaceCheck(ctx context.Context, id, fields string) (Check, error) {
 	var check Check
 	body, err := c.send(ctx, "POST", "/checks/"+url.PathEscape(id)+"/replace", "text/plain", "application/json", strings.NewReader(fields))
+	if err != nil {
+		return Check{}, err
+	}
+	return check, decode(c.BaseURL, body, &check)
+}
+
+// ExcuseCheck excuses a pull request's failed check whose target was wrong, for the reason given.
+func (c Client) ExcuseCheck(ctx context.Context, id, reason string) (Check, error) {
+	fields, err := json.Marshal(map[string]string{"reason": reason})
+	if err != nil {
+		return Check{}, fmt.Errorf("encoding the reason: %w", err)
+	}
+	var check Check
+	body, err := c.send(ctx, "POST", "/checks/"+url.PathEscape(id)+"/excuse", "text/plain", "application/json", strings.NewReader(string(fields)))
 	if err != nil {
 		return Check{}, err
 	}
