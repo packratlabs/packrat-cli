@@ -55,6 +55,7 @@ type Week struct {
 	Week  string   `json:"week"`
 	Value *float64 `json:"value"`
 	Seen  int64    `json:"seen"`
+	Met   *bool    `json:"met"`
 }
 
 // GoalPull is a pull request that counts toward a goal, and what it said it would move.
