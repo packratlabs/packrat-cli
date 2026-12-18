@@ -226,17 +226,7 @@ func runPR(w world, args []string, stdout, stderr io.Writer) int {
 	dryRun := fs.Bool("dry-run", false, "")
 	reason := fs.String("reason", "", "")
 	all := fs.Bool("all", false, "")
-	var change pullGoalChange
-	fs.StringVar(&change.Measure, "measure", "", "")
-	fs.StringVar(&change.Outcome, "outcome", "", "")
 	words, err := parseInterleaved(fs, args)
-	if err == nil && len(words) >= 1 && words[0] == "goal" {
-		if len(words) != 3 {
-			return say(stderr, "packrat pr goal: specify the pull request and a goal's key, or none: packrat pr goal 663 cb-search [--measure success] [--outcome TEXT] [--reason TEXT]\n", exitUsage)
-		}
-		change.Reason = *reason
-		return moveToGoal(w, words[1], words[2], *app, change, *asJSON, stdout, stderr)
-	}
 	if err == nil && len(words) >= 1 && words[0] == "seen" {
 		return markSeen(w, "pr", words[1:], *app, *all, *asJSON, stdout, stderr)
 	}
@@ -599,7 +589,7 @@ func writeDraft(w world, text []byte) (string, error) {
 	return draft, nil
 }
 
-const prUsage = "packrat pr: specify a command: show NUMBER|URL, goal, archive, unarchive, seen, checks draft, checks set or checks setup. Run packrat help pr for details.\n"
+const prUsage = "packrat pr: specify a command: show NUMBER|URL, archive, unarchive, seen, checks draft, checks set or checks setup. Run packrat help pr for details.\n"
 
 func askCheck(w world, client query.Client, where query.Where, ask query.Ask, name, usage string, stdout, stderr io.Writer) int {
 	text, err := io.ReadAll(w.stdin)
