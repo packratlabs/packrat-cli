@@ -29,7 +29,6 @@ func topics() map[string]topic {
 	return map[string]topic{
 		"auth":  {summary: "manage your Packrat sign-in"},
 		"check": {summary: "schedule checks that verify a change in production"},
-		"goals": {summary: "see what an app's pull requests are for, and whether it is working"},
 		"keys":  {summary: "make API keys for agents that run where nobody can sign in"},
 		"pr":    {summary: "see how pull requests performed in production, and archive their verification"},
 		"queue": {summary: "work the failed pull requests and urgent issues, one at a time"},
@@ -484,109 +483,6 @@ func commands() map[string]command {
 				"on. For a Claude Code task, delete its token on claude.ai too, so nothing else can start the task.",
 			examples: []string{"packrat queue webhook remove"},
 		},
-		"goals list": {
-			summary: "list an app's goals and how each measure is moving",
-			usage:   "packrat goals list [--all] [--app SERVICE] [--json]\n  $ packrat goals [--all] [--app SERVICE] [--json]",
-			flags:   [][2]string{{"--all", "include dropped goals"}, {"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "A goal is what a group of pull requests is for, such as \"Search finds what a member typed\". Each\n" +
-				"has up to four measures: reach (who uses it), success (it does what it is for), return (they come\n" +
-				"back) and guardrail (nothing else got worse; a goal may have several). A measure is SQL over the\n" +
-				"week with a target, such as value >= 0.75.\n\n" +
-				"Each goal is a line: ◆ when a pull request toward it went live in the last 14 days, its name and\n" +
-				"key, how many pull requests count toward it, the last one's date, and met or dropped. Under it,\n" +
-				"each measure: its kind, its latest week's value (a share as a percent), its target and its trend:\n" +
-				"moving (toward the target), flat, away, met, or unread. An unread measure has no SQL yet, and\n" +
-				"add: says what to record so Packrat can read it. Goals in focus come first.",
-			examples: []string{"packrat goals", "packrat goals --all --json"},
-		},
-		"goals show": {
-			summary: "show a goal, its measures and its pull requests",
-			usage:   "packrat goals show KEY [--app SERVICE] [--json]",
-			args:    [][2]string{{"KEY", "the goal's key, such as cb-search, from packrat goals"}},
-			flags:   [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "Shows who the goal is for and its decision rule, then each measure with its ID, its weekly values\n" +
-				"(with how many it saw) and its SQL, then each pull request toward it, newest first: the measure it\n" +
-				"moves, the outcome it named, and whether that outcome moved, did not move or can't be told.",
-			examples: []string{"packrat goals show cb-search"},
-		},
-		"goals add": {
-			summary: "add a goal to an app",
-			usage:   "packrat goals add --file FILE [--app SERVICE] [--json]",
-			flags:   [][2]string{{"--file=<value>", "the goal, as JSON (- reads stdin)"}, {"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "The goal is {\"goal\", \"name\", \"for\", \"decision_rule\", \"measures\": [{\"kind\", \"what\", \"sql\",\n" +
-				"\"target\", \"add\"}]}. goal is the key: lowercase letters, digits and hyphens, unique in the app.\n" +
-				"kind is reach, success, return or guardrail. sql returns one row with value and seen for the week\n" +
-				"from getvariable('since') to getvariable('until'), and target is a condition over that row. A\n" +
-				"measure Packrat can't read yet has no sql, and add says what to record. Packrat runs each\n" +
-				"measure's SQL once and refuses the goal when one fails. It belongs to the production app.",
-			examples: []string{"packrat goals add --file goal.json", "packrat goals add --file - < goal.json"},
-		},
-		"goals done": {
-			summary:     "mark a goal met",
-			usage:       "packrat goals done KEY --reason TEXT [--app SERVICE] [--json]",
-			args:        [][2]string{{"KEY", "the goal's key, from packrat goals"}},
-			flags:       [][2]string{{"--reason=<value>", "why it is met, in one plain sentence (required)"}, {"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "A met goal stays in packrat goals, after the active ones. Run packrat goals reopen to make it active again.",
-			examples:    []string{`packrat goals done cb-search --reason "78% of searchers click a result, three weeks running."`},
-		},
-		"goals drop": {
-			summary:     "stop pursuing a goal",
-			usage:       "packrat goals drop KEY --reason TEXT [--app SERVICE] [--json]",
-			args:        [][2]string{{"KEY", "the goal's key, from packrat goals"}},
-			flags:       [][2]string{{"--reason=<value>", "why you stopped, in one plain sentence (required)"}, {"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "A dropped goal leaves packrat goals; packrat goals --all lists it. Run packrat goals reopen to make it active again.",
-			examples:    []string{`packrat goals drop cb-search --reason "Under 30% came back by Jan 4."`},
-		},
-		"goals reopen": {
-			summary:  "make a met or dropped goal active again",
-			usage:    "packrat goals reopen KEY [--app SERVICE] [--json]",
-			args:     [][2]string{{"KEY", "the goal's key, from packrat goals --all"}},
-			flags:    [][2]string{{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			examples: []string{"packrat goals reopen cb-search"},
-		},
-		"goals measure add": {
-			summary: "add a measure to a goal",
-			usage:   "packrat goals measure add KEY --file FILE [--app SERVICE] [--json]",
-			args:    [][2]string{{"KEY", "the goal's key, from packrat goals"}},
-			flags:   [][2]string{{"--file=<value>", "the measure, as JSON (- reads stdin)"}, {"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "The measure is {\"kind\", \"what\", \"sql\", \"target\", \"add\"}, as in packrat goals add. A goal has one\n" +
-				"reach, success and return measure, and any number of guardrails. Packrat runs the SQL once first.",
-			examples: []string{"packrat goals measure add cb-search --file measure.json"},
-		},
-		"goals measure replace": {
-			summary: "replace a goal's measure with another of its kind",
-			usage:   "packrat goals measure replace ID --reason TEXT [--sql SQL] [--target EXPR] [--what TEXT] [--add TEXT] [--app SERVICE] [--json]",
-			args:    [][2]string{{"ID", "the measure's ID (gms_…), from packrat goals show"}},
-			flags: [][2]string{
-				{"--reason=<value>", "why the measure is wrong, in one plain sentence (required)"},
-				{"--sql=<value>", "the new SQL, returning one row with value and seen; - reads it from stdin"},
-				{"--target=<value>", "the condition over the row that holds when the goal is met, such as value >= 0.75"},
-				{"--what=<value>", "what the measure counts, in plain words"},
-				{"--add=<value>", "what to record so Packrat can read it, for a measure with no SQL"},
-				{"--app=<value>", "app to use (default: the app connected to this checkout's repository)"}, {"--json", "output the API response as JSON"}},
-			description: "A measure never changes. This closes the measure, which keeps its weeks, and opens a new one of\n" +
-				"the same kind. Each flag you leave out keeps the old measure's value. Packrat runs the new SQL once\n" +
-				"before it keeps it.",
-			examples: []string{
-				`packrat goals measure replace gms_x1 --reason "Count a click within 30 minutes, not the session" --sql - < success.sql`,
-				`packrat goals measure replace gms_x1 --reason "75% was too low" --target "value >= 0.8"`,
-			},
-		},
-		"pr goal": {
-			summary: "move a pull request to another goal, or to none",
-			usage:   "packrat pr goal NUMBER|URL KEY|none [--measure KIND] [--outcome TEXT] [--reason TEXT] [--app SERVICE] [--json]",
-			args:    [][2]string{{"NUMBER|URL", "pull request number or GitHub URL"}, {"KEY|none", "the goal's key, from packrat goals, or none for a pull request no goal is for"}},
-			flags: [][2]string{
-				{"--measure=<value>", "the measure it moves: reach, success, return or guardrail"},
-				{"--outcome=<value>", "what it will change, with a number and a time, such as \"Retyped searches fall from 40% to under 30% within two weeks.\""},
-				{"--reason=<value>", "why it moves"},
-				{"--app=<value>", "app to use (default: the app connected to the pull request's repository)"},
-				{"--json", "output the API response as JSON"}},
-			description: "A pull request names its goal in its checks draft. Use this for one that named the wrong goal or\n" +
-				"none, before or after it ships.",
-			examples: []string{`packrat pr goal 663 cb-search --measure success --outcome "Searchers who click a result rise from 59% to 70% within two weeks."`,
-				`packrat pr goal 663 none --reason "A dependency bump."`},
-		},
 		"pr show": {
 			summary: "show how a pull request performed in production",
 			usage:   "packrat pr show NUMBER|URL [--app SERVICE] [--json]",
@@ -595,8 +491,8 @@ func commands() map[string]command {
 				{"--app=<value>", "app to use (default: the app connected to the pull request's repository)"},
 				{"--json", "output the API response as JSON"},
 			},
-			description: "Shows the goal it counts toward and the outcome it named, then each deploy that included the pull\n" +
-				"request, with the analyst's verdict, the evidence and any checks. With a number, the repository is the origin remote of the current directory. Exits 3\n" +
+			description: "Shows each deploy that included the pull request, with the analyst's verdict, the evidence and\n" +
+				"any checks. With a number, the repository is the origin remote of the current directory. Exits 3\n" +
 				"when no app is connected to the repository: run packrat setup.",
 			examples: []string{"packrat pr show 482", "packrat pr show https://github.com/acme/shop/pull/482"},
 		},
