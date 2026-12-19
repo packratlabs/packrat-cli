@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -89,6 +90,7 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 	if issue.Pull != 0 {
 		rows = append(rows, [2]string{"Pull", fmt.Sprintf("#%d (packrat pr show %d)", issue.Pull, issue.Pull)})
 	}
+	rows = slices.Insert(rows, 2, fixRows(issue.Progress)...)
 	for _, row := range rows {
 		fmt.Fprintf(&b, "%-11s %s\n", row[0], row[1])
 	}
@@ -100,6 +102,13 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 		if part[1] != "" {
 			b.WriteString("\n" + part[0] + "\n" + fold(part[1], width-2, "  "))
 		}
+	}
+	if p := issue.Progress; p != nil && p.EndedAt != nil {
+		fix := ""
+		if p.Fix != 0 {
+			fix = fmt.Sprintf("#%d", p.Fix)
+		}
+		b.WriteString("\n=== Queue\n" + fold(agentEnded(*p.EndedAt, p.Ending, fix, p.Note), width, ""))
 	}
 	if issue.QuickFix != nil {
 		b.WriteString("\n" + quickFix(*issue.QuickFix, width))
@@ -125,6 +134,28 @@ func IssueShow(w io.Writer, issue query.IssueDetail, width int) error {
 		}
 	}
 	return put(w, b.String())
+}
+
+// fixRows says where the issue's fix stands, so nobody starts one that exists, or nothing.
+func fixRows(p *query.Progress) [][2]string {
+	if p == nil {
+		return nil
+	}
+	switch {
+	case p.State == "working" && p.TakenAt != nil:
+		rows := [][2]string{{"Fix", "in progress: " + p.Agent + " claimed it " + stamp(*p.TakenAt)}}
+		if p.RunURL != "" {
+			rows = append(rows, [2]string{"", p.RunURL})
+		}
+		return rows
+	case p.State == "ready":
+		return [][2]string{{"Fix", fmt.Sprintf("ready to review: PR #%d", p.Fix)}}
+	case p.State == "resolved" && p.Fix != 0 && p.FixLiveAt != nil:
+		return [][2]string{{"Fix", fmt.Sprintf("PR #%d, live %s", p.Fix, stamp(*p.FixLiveAt))}}
+	case p.State == "resolved" && p.Fix != 0:
+		return [][2]string{{"Fix", fmt.Sprintf("PR #%d", p.Fix)}}
+	}
+	return nil
 }
 
 // quickFix writes what Packrat knows of the app's quick fix of the week that the code does not show, and the issues
