@@ -63,7 +63,7 @@ func Pull(w io.Writer, p query.Pull, reports string, width int) error {
 	if p.Queue != nil {
 		line := "An agent claimed it " + stamp(p.Queue.TakenAt) + " and has not ended it."
 		if p.Queue.EndedAt != nil {
-			line = strings.TrimSpace("An agent ended it "+stamp(*p.Queue.EndedAt)+": "+Endings[p.Queue.Ending]+" "+p.Queue.Fix) + ". " + p.Queue.Note
+			line = agentEnded(*p.Queue.EndedAt, p.Queue.Ending, p.Queue.Fix, p.Queue.Note)
 		}
 		b.WriteString("=== Queue\n" + fold(line, width, "") + "\n")
 	}
@@ -85,6 +85,11 @@ func Pull(w io.Writer, p query.Pull, reports string, width int) error {
 	}
 	b.WriteString(checkTable(p.Checks, false, "No check for this pull request.", width))
 	return put(w, b.String())
+}
+
+// agentEnded says how the agent that claimed an item ended it, with its note.
+func agentEnded(at time.Time, ending, fix, note string) string {
+	return strings.TrimSpace("An agent ended it "+stamp(at)+": "+Endings[ending]+" "+fix) + ". " + note
 }
 
 // Declaration writes what a pull request declared, or what a dry run found in a draft.

@@ -269,7 +269,9 @@ func commands() map[string]command {
 				"resolve, archive and reopen with who made it and the reason they gave. For an error, it also\n" +
 				"shows the latest event's exception and in-app frames, and the commonest value of each tag. For\n" +
 				"an AI-detected issue, it lists the errors under it, its check, and the three newest updates in\n" +
-				"full. --json has every update in full.",
+				"full. --json has every update in full.\n\n" +
+				"The Fix row says whether an agent is working on the issue, a pull request is ready to review,\n" +
+				"or a pull request fixed it. Read it before you start a fix.",
 			examples: []string{"packrat issues show SHOP-41", "packrat issues show SHOP-41 --json"},
 		},
 		"issues resolve": {

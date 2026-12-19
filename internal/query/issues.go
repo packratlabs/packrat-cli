@@ -95,6 +95,21 @@ type IssueDetail struct {
 	Check        *Check              `json:"check,omitempty"`
 	Timeline     []TimelineEntry     `json:"timeline,omitempty"`
 	QuickFix     *QuickFix           `json:"quick_fix,omitempty"`
+	Progress     *Progress           `json:"progress,omitempty"`
+}
+
+// Progress is where an issue's fix stands: State is working while an agent holds the issue, ready when pull request
+// Fix fixes it and is not live yet, resolved, or empty. It is absent for an issue no agent took and nothing resolved.
+type Progress struct {
+	State     string     `json:"state"`
+	Fix       int        `json:"fix"`
+	FixLiveAt *time.Time `json:"fix_live_at"`
+	Agent     string     `json:"agent"`
+	RunURL    string     `json:"run_url"`
+	TakenAt   *time.Time `json:"taken_at"`
+	EndedAt   *time.Time `json:"ended_at"`
+	Ending    string     `json:"ending"`
+	Note      string     `json:"note"`
 }
 
 // QuickFix is what Packrat says of the issue it chose as the app's quick fix of the week: what production shows of

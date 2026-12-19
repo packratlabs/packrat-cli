@@ -138,6 +138,9 @@ each tag. For an AI-detected issue, it lists the errors under it, its check with
 its timeline newest first: the updates Packrat wrote, with the three newest in full, the check runs that changed
 something, its moves and the pull requests that name it. `--json` has every update in full.
 
+A `Fix` row says whether an agent is working on the issue, a pull request is ready to review, or a pull request
+fixed it. Once an agent has ended its work on the issue, a Queue section prints its note.
+
 For the issue Packrat chose as the app's quick fix of the week, it also prints what production shows of the
 failure (how often, since when, the input that triggers it and what is lost) and the other issues one fix
 covers. Packrat suggests no fix. Name each covered issue in the pull request with "Fixes SHOP-9", so its
